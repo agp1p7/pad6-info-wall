@@ -46,16 +46,17 @@
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     .app {
-      height: 100dvh;
+      min-height: 100dvh;
       width: 100%;
-      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      overflow: hidden;
+      gap: 12px;
     }
 
     /* Quiet Architectural Topbar */
@@ -127,32 +128,31 @@
       stroke-linejoin: round;
     }
 
-    /* Main Grid (16:10 Xiaomi Pad 6 Landscape — fits 100% in 1 screen) */
+    /* Main Grid (16:10 Xiaomi Pad 6 Landscape — natural full-height cards + smooth scroll) */
     .grid {
       flex: 1;
-      min-height: 0;
       display: grid;
       grid-template-columns: repeat(12, 1fr);
-      grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.15fr) auto;
-      gap: 10px;
+      grid-template-rows: auto auto auto;
+      gap: 12px;
+      align-items: stretch;
     }
 
     .panel {
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      padding: 13px 16px;
+      padding: 15px 18px;
       display: flex;
       flex-direction: column;
       min-height: 0;
-      overflow: hidden;
     }
 
     .panel-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 9px;
+      margin-bottom: 11px;
       gap: 8px;
       flex-shrink: 0;
     }
@@ -443,7 +443,7 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      min-height: 280px;
+      min-height: 460px;
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--line-soft);
@@ -653,11 +653,11 @@
     }
 
     .n-deck {
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--ink-2);
-      line-height: 1.5;
+      line-height: 1.55;
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 4;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
