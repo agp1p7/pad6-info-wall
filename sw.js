@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pad6-wall-v1';
+const CACHE_NAME = 'pad6-wall-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -28,12 +28,11 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // 外部 API 直接走網路，不攔截
   if (url.origin !== self.location.origin) return;
 
-  // 同源檔案採 Network-First：有網路永遠拿最新，斷網才用快取
+  // 同源檔案採 Network-First (no-cache 繞過瀏覽器 10 分鐘快取)：有網路永遠拿最新，斷網才回退快取
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();

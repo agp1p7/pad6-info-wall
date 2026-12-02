@@ -133,7 +133,7 @@
       min-height: 0;
       display: grid;
       grid-template-columns: repeat(12, 1fr);
-      grid-template-rows: minmax(0, 1fr) 128px;
+      grid-template-rows: minmax(0, 1fr) 146px;
       gap: 8px;
     }
 
@@ -934,7 +934,7 @@
 
       <!-- 6. Notion Daily International Briefing -->
       <section class="panel p-news">
-        <div class="panel-head" style="margin-bottom:12px;">
+        <div class="panel-head" style="margin-bottom:7px;">
           <span class="panel-label" id="newsCardTitle">BRIEFING · 每日國際政經新聞簡報</span>
           <div style="display:flex; align-items:center; gap:10px;">
             <span class="panel-meta" id="newsDateBadge">--</span>
@@ -1035,12 +1035,21 @@
         <div class="field-row">
           <div class="field-group">
             <label class="field-label">公車站牌關鍵字</label>
-            <input class="field-input" id="cfgTdxStop" placeholder="例如：捷運板橋站、忠孝復興" />
+            <input class="field-input" id="cfgTdxStop" placeholder="例如：基隆長興街口" />
           </div>
           <div class="field-group">
-            <label class="field-label">YouBike 站名關鍵字</label>
-            <input class="field-input" id="cfgBikeStop" placeholder="例如：捷運大安站、台北車站" />
+            <label class="field-label">公車行駛方向</label>
+            <select class="field-select" id="cfgTdxDir">
+              <option value="">雙向皆顯示</option>
+              <option value="0">只看去程 (Direction 0)</option>
+              <option value="1">只看返程 (Direction 1)</option>
+            </select>
           </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">YouBike 站名關鍵字</label>
+          <input class="field-input" id="cfgBikeStop" placeholder="例如：臺大男、捷運大安站" />
         </div>
       </div>
       <div class="modal-foot">
@@ -1072,7 +1081,7 @@
     ];
 
     const DEFAULT_CONFIG = {
-      configVersion: 3,
+      configVersion: 5,
       title: 'HOME · TAIPEI',
       city: 'taipei',
       colorScheme: 'tw',
@@ -1094,15 +1103,15 @@
     ];
 
     let config = loadJSON('pad6_wall_config', DEFAULT_CONFIG);
-    if ((config.configVersion || 1) < 4) {
+    if ((config.configVersion || 1) < 5) {
       if (config.title === '家庭資訊牆') config.title = 'HOME · TAIPEI';
-      if (!config.tdxRoutes || config.tdxRoutes === '307,299') {
+      if (!config.tdxRoutes || config.tdxRoutes === '307,299' || config.tdxRoutes === '298,237') {
         config.tdxRoutes = DEFAULT_CONFIG.tdxRoutes;
         config.tdxStop = DEFAULT_CONFIG.tdxStop;
         config.tdxDir = DEFAULT_CONFIG.tdxDir;
       }
       if (!config.bikeStop) config.bikeStop = DEFAULT_CONFIG.bikeStop;
-      config.configVersion = 4;
+      config.configVersion = 5;
       saveConfig();
     }
 
@@ -1839,6 +1848,7 @@
       document.getElementById('cfgTdxCity').value = config.tdxCity;
       document.getElementById('cfgTdxRoutes').value = config.tdxRoutes;
       document.getElementById('cfgTdxStop').value = config.tdxStop;
+      document.getElementById('cfgTdxDir').value = config.tdxDir ?? '';
       document.getElementById('cfgBikeStop').value = config.bikeStop || '';
       document.getElementById('settingsModal').classList.add('open');
     }
@@ -1866,6 +1876,7 @@
         tdxCity: document.getElementById('cfgTdxCity').value,
         tdxRoutes: document.getElementById('cfgTdxRoutes').value.trim(),
         tdxStop: document.getElementById('cfgTdxStop').value.trim(),
+        tdxDir: document.getElementById('cfgTdxDir').value,
         bikeStop: document.getElementById('cfgBikeStop').value.trim()
       };
       tdxTokenCache = { token: null, exp: 0 };
