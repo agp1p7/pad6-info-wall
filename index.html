@@ -1537,6 +1537,13 @@
     populateCitySelect();
     updateClock();
     renderTodos();
+    if (config.calendarUrl && config.calendarUrl.startsWith('http')) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === 'calendar');
+      });
+      document.getElementById('panelTodo').classList.add('hidden');
+      document.getElementById('panelCalendar').classList.remove('hidden');
+    }
     refreshAll(true);
 
     setInterval(updateClock, 1000);           // 每秒更新時鐘
