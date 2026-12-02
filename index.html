@@ -49,12 +49,13 @@
     }
 
     .app {
-      min-height: 100dvh;
+      height: 100dvh;
       width: 100%;
-      padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+      overflow: hidden;
     }
 
     /* Quiet Architectural Topbar */
@@ -62,9 +63,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 2px 2px 10px;
+      padding: 0 2px 8px;
       border-bottom: 1px solid var(--line);
       gap: 12px;
+      flex-shrink: 0;
     }
 
     .brand {
@@ -125,20 +127,21 @@
       stroke-linejoin: round;
     }
 
-    /* Main Grid (16:10 Xiaomi Pad 6 Landscape) */
+    /* Main Grid (16:10 Xiaomi Pad 6 Landscape — fits 100% in 1 screen) */
     .grid {
       flex: 1;
+      min-height: 0;
       display: grid;
       grid-template-columns: repeat(12, 1fr);
-      grid-template-rows: auto 1fr auto;
-      gap: 12px;
+      grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.15fr) auto;
+      gap: 10px;
     }
 
     .panel {
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      padding: 18px 20px;
+      padding: 13px 16px;
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -149,7 +152,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 9px;
       gap: 8px;
       flex-shrink: 0;
     }
@@ -174,19 +177,19 @@
     .p-family  { grid-column: 5 / 9; grid-row: 1 / 3; }
     .p-market  { grid-column: 9 / 13; grid-row: 1 / 2; }
     .p-transit { grid-column: 9 / 13; grid-row: 2 / 3; }
-    .p-news    { grid-column: 1 / 13; grid-row: 3 / 4; padding: 16px 20px; }
+    .p-news    { grid-column: 1 / 13; grid-row: 3 / 4; padding: 11px 16px; }
 
     /* Clock */
     .clock-row {
       display: flex;
       align-items: baseline;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 6px;
     }
 
     .clock-hm {
       font-family: var(--mono);
-      font-size: clamp(46px, 4.8vw, 62px);
+      font-size: clamp(40px, 4.2vw, 54px);
       font-weight: 500;
       letter-spacing: -0.04em;
       line-height: 0.96;
@@ -224,10 +227,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding-bottom: 14px;
+      gap: 10px;
+      padding-bottom: 8px;
       border-bottom: 1px solid var(--line-soft);
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
 
     .weather-left {
@@ -279,18 +282,18 @@
     .hourly-strip {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
-      gap: 6px;
-      padding-bottom: 12px;
+      gap: 4px;
+      padding-bottom: 8px;
       border-bottom: 1px solid var(--line-soft);
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .h-col {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
-      padding: 4px 0;
+      gap: 3px;
+      padding: 2px 0;
     }
 
     .h-time { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
@@ -463,10 +466,10 @@
 
     .m-row {
       display: grid;
-      grid-template-columns: 1fr auto 74px;
+      grid-template-columns: 1fr auto 68px;
       align-items: baseline;
-      gap: 10px;
-      padding: 6px 0;
+      gap: 8px;
+      padding: 4px 0;
       border-bottom: 1px solid var(--line-soft);
     }
 
@@ -517,9 +520,9 @@
     .crypto-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 10px;
-      padding-top: 10px;
+      gap: 8px;
+      margin-top: 6px;
+      padding-top: 6px;
       border-top: 1px solid var(--line);
     }
 
@@ -551,8 +554,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 8px 0;
+      gap: 10px;
+      padding: 6px 0;
       border-bottom: 1px solid var(--line-soft);
     }
 
@@ -761,6 +764,7 @@
     .hidden { display: none !important; }
 
     @media (max-width: 1080px) {
+      .app { height: auto; overflow: visible; }
       .grid { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
       .p-clock   { grid-column: 1 / 2; grid-row: auto; }
       .p-market  { grid-column: 2 / 3; grid-row: auto; }
@@ -1153,8 +1157,40 @@
       return { type: 'cloud', text: '多雲' };
     }
 
-    // ===== 1. Clock & Lunar =====
+    // ===== 1. Clock & Lunar (Android Chrome safe Traditional Chinese formatter) =====
     const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const LUNAR_MONTHS = ['','正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','臘月'];
+    const LUNAR_DAYS = ['','初一','初二','初三','初四','初五','初六','初七','初八','初九','初十',
+      '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十',
+      '廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+    const STEMS = { jia:'甲', yi:'乙', bing:'丙', ding:'丁', wu:'戊', ji:'己', geng:'庚', xin:'辛', ren:'壬', gui:'癸' };
+    const BRANCHES = { zi:'子', chou:'丑', yin:'寅', mao:'卯', chen:'辰', si:'巳', wu:'午', wei:'未', shen:'申', you:'酉', xu:'戌', hai:'亥' };
+
+    function formatChineseLunar(now) {
+      try {
+        const parts = new Intl.DateTimeFormat('zh-TW-u-ca-chinese', {
+          year: 'numeric', month: 'numeric', day: 'numeric'
+        }).formatToParts(now);
+        let y = parts.find(p => p.type === 'yearName')?.value || '';
+        let mRaw = parts.find(p => p.type === 'month')?.value || '';
+        let dRaw = parts.find(p => p.type === 'day')?.value || '';
+
+        // 修正 Android Chrome 回傳拼音 (bing-wu) 與 M10 / 數字日
+        if (/^[a-z]+-[a-z]+$/i.test(y)) {
+          const [s, b] = y.toLowerCase().split('-');
+          if (STEMS[s] && BRANCHES[b]) y = STEMS[s] + BRANCHES[b];
+        }
+        const isLeap = mRaw.includes('bis') || mRaw.includes('閏');
+        const mNum = parseInt(mRaw.replace(/[^\d]/g, ''), 10);
+        const mText = !isNaN(mNum) && LUNAR_MONTHS[mNum] ? (isLeap ? '閏' : '') + LUNAR_MONTHS[mNum] : mRaw;
+        const dNum = parseInt(dRaw.replace(/[^\d]/g, ''), 10);
+        const dText = !isNaN(dNum) && LUNAR_DAYS[dNum] ? LUNAR_DAYS[dNum] : dRaw;
+        return `農曆 ${y ? y + '年 ' : ''}${mText}${dText}`;
+      } catch {
+        return '';
+      }
+    }
+
     function updateClock() {
       const now = new Date();
       document.getElementById('clockHM').textContent =
@@ -1167,17 +1203,7 @@
       document.getElementById('greetingMeta').textContent =
         h < 6 ? 'LATE NIGHT' : h < 12 ? 'MORNING' : h < 18 ? 'AFTERNOON' : 'EVENING';
 
-      try {
-        const parts = new Intl.DateTimeFormat('zh-TW-u-ca-chinese', {
-          year: 'numeric', month: 'long', day: 'numeric'
-        }).formatToParts(now);
-        const y = parts.find(p => p.type === 'yearName')?.value || '';
-        const m = parts.find(p => p.type === 'month')?.value || '';
-        const d = parts.find(p => p.type === 'day')?.value || '';
-        document.getElementById('clockLunar').textContent = `農曆 ${y}年 ${m}${d}`;
-      } catch {
-        document.getElementById('clockLunar').textContent = '';
-      }
+      document.getElementById('clockLunar').textContent = formatChineseLunar(now);
     }
 
     // ===== 2. Weather =====
