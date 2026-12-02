@@ -600,7 +600,7 @@
 
     .tv-container {
       flex: 1;
-      min-height: 150px;
+      min-height: 235px;
       border-radius: var(--radius-md);
       overflow: hidden;
       background: rgba(255, 255, 255, 0.02);
@@ -959,11 +959,12 @@
     ];
 
     const DEFAULT_CONFIG = {
+      configVersion: 2,
       title: '家庭資訊牆',
       city: 'taipei',
       colorScheme: 'tw',
       crypto: 'BTCUSDT,ETHUSDT,SOLUSDT',
-      stocks: 'TWSE:2330,TWSE:0050,NASDAQ:NVDA,NASDAQ:AAPL',
+      stocks: 'TWSE:TAIEX|加權指數,TWSE:0050|0050,TWSE:00631L|00631L 正2,TWSE:2454|2454 聯發科,TWSE:7769|7769 鴻勁,TAIFEX:TXF1!|台指期(含夜盤),NASDAQ:SOX|費城半導體',
       calendarUrl: '',
       tdxId: '',
       tdxSecret: '',
@@ -980,6 +981,41 @@
     ];
 
     let config = loadJSON('pad6_wall_config', DEFAULT_CONFIG);
+    if ((config.configVersion || 1) < DEFAULT_CONFIG.configVersion) {
+      if (config.stocks === 'TWSE:2330,TWSE:0050,NASDAQ:NVDA,NASDAQ:AAPL') {
+        config.stocks = DEFAULT_CONFIG.stocks;
+      }
+      config.configVersion = DEFAULT_CONFIG.configVersion;
+      saveConfig();
+    }
+
+    // 支援一次性安全連結自動匯入本機設定（#hash 不會傳送到伺服器也不會存進 GitHub）
+    (function applyHashSetup() {
+      if (!location.hash || location.hash.length < 2) return;
+      try {
+        const params = new URLSearchParams(location.hash.slice(1));
+        let changed = false;
+        const map = {
+          tdx_id: 'tdxId',
+          tdx_secret: 'tdxSecret',
+          tdx_city: 'tdxCity',
+          tdx_routes: 'tdxRoutes',
+          tdx_stop: 'tdxStop',
+          cal: 'calendarUrl'
+        };
+        for (const [k, field] of Object.entries(map)) {
+          if (params.has(k)) {
+            config[field] = params.get(k).trim();
+            changed = true;
+          }
+        }
+        if (changed) {
+          saveConfig();
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      } catch {}
+    })();
+
     let todos  = loadJSON('pad6_wall_todos', DEFAULT_TODOS);
     let tdxTokenCache = { token: null, exp: 0 };
 
@@ -1361,7 +1397,10 @@
         height: '100%',
         symbolsGroups: [{
           name: '自選股',
-          symbols: syms.map(s => ({ name: s }))
+          symbols: syms.map(entry => {
+            const [name, displayName] = entry.split('|').map(x => x.trim());
+            return displayName ? { name, displayName } : { name };
+          })
         }],
         showSymbolLogo: true,
         isTransparent: true,
