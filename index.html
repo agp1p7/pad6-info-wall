@@ -6,6 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0e0f11" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>家庭資訊牆</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -789,6 +792,10 @@
         <span class="sync-meta" id="lastSync">SYNCING</span>
       </div>
       <div class="topbar-actions">
+        <button class="ghost-btn hidden" id="btnInstall" title="安裝為桌面 App" style="border-color:var(--accent); color:var(--accent);">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          安裝 App
+        </button>
         <button class="ghost-btn" id="btnRefresh" title="立即更新">
           <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           更新
@@ -1639,6 +1646,43 @@
     setInterval(fetchCrypto, 5 * 1000);       // 加密貨幣：每 5 秒即時更新
     setInterval(fetchTransit, 15 * 1000);     // 公車動態：每 15 秒更新
     setInterval(() => { fetchWeather(); fetchNotionNews(); updateSyncLabel(); }, 15 * 60 * 1000);
+
+    // ===== PWA 安裝與螢幕防休眠 (Wake Lock) =====
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let deferredPrompt = null;
+    const btnInstall = document.getElementById('btnInstall');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      btnInstall.classList.remove('hidden');
+    });
+
+    btnInstall.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      btnInstall.classList.add('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      btnInstall.classList.add('hidden');
+    });
+
+    let wakeLock = null;
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+    }
+    requestWakeLock();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
   </script>
 </body>
 </html>
