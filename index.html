@@ -1065,9 +1065,10 @@
       tdxId: '',
       tdxSecret: '',
       tdxCity: 'Taipei',
-      tdxRoutes: '307,299',
-      tdxStop: '',
-      bikeStop: ''
+      tdxRoutes: '基隆路幹線,1,254',
+      tdxStop: '基隆長興街口',
+      tdxDir: '0',
+      bikeStop: '臺大男'
     };
 
     const DEFAULT_TODOS = [
@@ -1094,6 +1095,7 @@
           tdx_city: 'tdxCity',
           tdx_routes: 'tdxRoutes',
           tdx_stop: 'tdxStop',
+          tdx_dir: 'tdxDir',
           bike_stop: 'bikeStop',
           cal: 'calendarUrl'
         };
@@ -1650,16 +1652,38 @@
           }
         }
 
-        const matched = stopFilter
+        let matched = stopFilter
           ? allData.filter(d => normZh(d.StopName?.Zh_tw).includes(stopFilter))
           : allData.slice(0, 4);
 
-        const rows = matched.slice(0, 4).map(m => {
+        if (config.tdxDir === '0' || config.tdxDir === '1') {
+          matched = matched.filter(d => String(d.Direction) === config.tdxDir);
+        }
+
+        // 去重（同一路線同方向只保留最準確一筆）並依到站時間由近到遠排序
+        const dedup = new Map();
+        for (const m of matched) {
+          const key = `${m.RouteName?.Zh_tw}_${m.Direction}_${m.StopName?.Zh_tw}`;
+          const prev = dedup.get(key);
+          if (!prev || (m.EstimateTime != null && (prev.EstimateTime == null || m.EstimateTime < prev.EstimateTime))) {
+            dedup.set(key, m);
+          }
+        }
+        const sorted = [...dedup.values()].sort((a, b) => {
+          const ta = a.EstimateTime == null ? 999999 : a.EstimateTime;
+          const tb = b.EstimateTime == null ? 999999 : b.EstimateTime;
+          return ta - tb;
+        });
+
+        const rows = sorted.slice(0, 4).map(m => {
           const eta = formatBusEta(m);
+          const dirLabel = (stopFilter.includes('基隆長興') && m.Direction === 0)
+            ? '往捷運六張犁站'
+            : (m.Direction === 0 ? '去程' : '返程');
           return {
             route: m.RouteName?.Zh_tw || '--',
             stop: m.StopName?.Zh_tw || '未知站牌',
-            dir: m.Direction === 0 ? '去程' : '返程',
+            dir: dirLabel,
             eta: eta.text,
             cls: eta.cls
           };
