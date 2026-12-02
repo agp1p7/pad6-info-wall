@@ -479,7 +479,7 @@
 
     .m-row {
       display: grid;
-      grid-template-columns: 1fr auto 62px;
+      grid-template-columns: 1fr auto 64px 56px;
       align-items: baseline;
       gap: 6px;
       padding: 2px 0;
@@ -519,11 +519,20 @@
       text-align: right;
     }
 
-    .m-pct {
+    .m-diff {
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 500;
       text-align: right;
+      white-space: nowrap;
+    }
+
+    .m-pct {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
     }
 
     .is-up   { color: var(--up); }
@@ -1362,8 +1371,12 @@
           maximumFractionDigits: dec
         });
         const pct = Number(item.pct || 0);
-        const cls = pct > 0.005 ? 'is-up' : pct < -0.005 ? 'is-down' : 'is-flat';
-        const sign = pct > 0 ? '+' : '';
+        const diff = Number(item.diff || 0);
+        const cls = pct > 0.005 || diff > 0.0005 ? 'is-up' : pct < -0.005 || diff < -0.0005 ? 'is-down' : 'is-flat';
+        const sign = diff > 0 ? '+' : '';
+        const diffDec = dec >= 3 ? 3 : (Math.abs(diff) >= 100 || dec === 0 ? 0 : 2);
+        const diffStr = `${sign}${diff.toLocaleString('en-US', { minimumFractionDigits: diffDec, maximumFractionDigits: diffDec })}`;
+        const pctSign = pct > 0 ? '+' : '';
         return `
           <div class="m-row">
             <div class="m-name-wrap">
@@ -1371,7 +1384,8 @@
               <span class="m-code">${escapeHtml(item.code)}</span>
             </div>
             <span class="m-price">${px}</span>
-            <span class="m-pct ${cls}">${sign}${pct.toFixed(2)}%</span>
+            <span class="m-diff ${cls}">${diffStr}</span>
+            <span class="m-pct ${cls}">${pctSign}${pct.toFixed(2)}%</span>
           </div>`;
       }).join('');
     }
@@ -1404,7 +1418,7 @@
           const liveItems = CNYES_MACRO.map(w => {
             const d = byId.get(w.sym);
             if (!d || d['6'] == null) return null;
-            return { name: w.name, code: w.code, price: Number(d['6']), pct: Number(d['56'] ?? 0), decimals: w.decimals };
+            return { name: w.name, code: w.code, price: Number(d['6']), diff: Number(d['11'] ?? 0), pct: Number(d['56'] ?? 0), decimals: w.decimals };
           }).filter(Boolean);
           const extra = mj?.macro || [];
           renderMarketRows([...liveItems, ...extra], liveItems.length ? liveTs : (mj?.updatedAt?.slice(5) || 'CACHED'));
@@ -1428,6 +1442,7 @@
             name: w.name,
             code: w.code,
             price: Number(d['6']),
+            diff: Number(d['11'] ?? 0),
             pct: Number(d['56'] ?? 0),
             decimals: w.decimals
           };
@@ -1929,7 +1944,7 @@
       });
     });
 
-    const BUILD_ID = '20261202-v7';
+    const BUILD_ID = '20261202-v8';
     document.getElementById('todoAddBtn').addEventListener('click', addTodo);
     document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
     document.getElementById('btnRefresh').addEventListener('click', async () => {
