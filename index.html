@@ -1517,6 +1517,10 @@
       return { text: `${min} 分`, cls: min <= 3 ? 'eta-soon' : min <= 8 ? 'eta-mid' : 'eta-far' };
     }
 
+    function normZh(s) {
+      return String(s || '').replace(/臺/g, '台').trim().toLowerCase();
+    }
+
     async function fetchYouBike() {
       const list = document.getElementById('transitList');
       const meta = document.getElementById('transitMeta');
@@ -1544,7 +1548,7 @@
       try {
         meta.textContent = `${config.tdxCity.toUpperCase()} · UB2`;
         const token = await getTdxToken();
-        const kw = (config.bikeStop || config.tdxStop || '').trim();
+        const kw = normZh(config.bikeStop || config.tdxStop || '');
         const city = config.tdxCity || 'Taipei';
 
         if (!cachedBikeStations[city]) {
@@ -1555,7 +1559,7 @@
         }
         const stations = cachedBikeStations[city] || [];
         const matched = kw
-          ? stations.filter(s => s.StationName?.Zh_tw?.includes(kw)).slice(0, 4)
+          ? stations.filter(s => normZh(s.StationName?.Zh_tw).includes(kw)).slice(0, 4)
           : stations.slice(0, 4);
 
         if (!matched.length) {
@@ -1623,15 +1627,31 @@
       try {
         meta.textContent = config.tdxCity.toUpperCase();
         const token = await getTdxToken();
-        const routes = config.tdxRoutes.split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
-        const stopFilter = config.tdxStop.trim();
+        const routes = config.tdxRoutes.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
+        const stopFilter = normZh(config.tdxStop);
+        const citiesToTry = config.tdxCity === 'Taipei'
+          ? ['Taipei', 'NewTaipei']
+          : config.tdxCity === 'NewTaipei'
+            ? ['NewTaipei', 'Taipei']
+            : [config.tdxCity];
+
         const rows = [];
         for (const r of routes) {
-          const url = `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${config.tdxCity}/${encodeURIComponent(r)}?$format=JSON`;
-          const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const matched = stopFilter ? data.filter(d => d.StopName?.Zh_tw?.includes(stopFilter)) : data.slice(0, 2);
+          let data = [];
+          for (const city of citiesToTry) {
+            const url = `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}/${encodeURIComponent(r)}?$format=JSON`;
+            const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            if (!res.ok) continue;
+            const json = await res.json();
+            if (Array.isArray(json) && json.length) {
+              data = json;
+              break;
+            }
+          }
+          if (!data.length) continue;
+          const matched = stopFilter
+            ? data.filter(d => normZh(d.StopName?.Zh_tw).includes(stopFilter))
+            : data.slice(0, 2);
           matched.slice(0, 2).forEach(m => {
             const eta = formatBusEta(m);
             rows.push({
@@ -1644,7 +1664,7 @@
           });
         }
         if (!rows.length) {
-          list.innerHTML = `<div class="empty-state">查無符合站牌，請於設定調整路線或站名</div>`;
+          list.innerHTML = `<div class="empty-state">查無符合站牌，請確認路線編號或縮短站名關鍵字（例如只打 2 個字）</div>`;
           return;
         }
         list.innerHTML = rows.slice(0, 4).map(m => `
