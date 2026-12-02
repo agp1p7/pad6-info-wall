@@ -1094,6 +1094,7 @@
           tdx_city: 'tdxCity',
           tdx_routes: 'tdxRoutes',
           tdx_stop: 'tdxStop',
+          bike_stop: 'bikeStop',
           cal: 'calendarUrl'
         };
         for (const [k, field] of Object.entries(map)) {
@@ -1635,34 +1636,34 @@
             ? ['NewTaipei', 'Taipei']
             : [config.tdxCity];
 
-        const rows = [];
-        for (const r of routes) {
-          let data = [];
-          for (const city of citiesToTry) {
-            const url = `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}/${encodeURIComponent(r)}?$format=JSON`;
-            const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-            if (!res.ok) continue;
-            const json = await res.json();
-            if (Array.isArray(json) && json.length) {
-              data = json;
-              break;
-            }
+        // 合併為單次 $filter 查詢，避免觸發 TDX 免費額度 429 頻率限制
+        const routeExpr = routes.map(r => `RouteName/Zh_tw eq '${r.replace(/'/g, '')}'`).join(' or ');
+        let allData = [];
+        for (const city of citiesToTry) {
+          const url = `https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/${city}?$filter=${encodeURIComponent(routeExpr)}&$format=JSON`;
+          const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (Array.isArray(json) && json.length) {
+            allData = allData.concat(json);
+            if (allData.some(d => !stopFilter || normZh(d.StopName?.Zh_tw).includes(stopFilter))) break;
           }
-          if (!data.length) continue;
-          const matched = stopFilter
-            ? data.filter(d => normZh(d.StopName?.Zh_tw).includes(stopFilter))
-            : data.slice(0, 2);
-          matched.slice(0, 2).forEach(m => {
-            const eta = formatBusEta(m);
-            rows.push({
-              route: m.RouteName?.Zh_tw || r,
-              stop: m.StopName?.Zh_tw || '未知站牌',
-              dir: m.Direction === 0 ? '去程' : '返程',
-              eta: eta.text,
-              cls: eta.cls
-            });
-          });
         }
+
+        const matched = stopFilter
+          ? allData.filter(d => normZh(d.StopName?.Zh_tw).includes(stopFilter))
+          : allData.slice(0, 4);
+
+        const rows = matched.slice(0, 4).map(m => {
+          const eta = formatBusEta(m);
+          return {
+            route: m.RouteName?.Zh_tw || '--',
+            stop: m.StopName?.Zh_tw || '未知站牌',
+            dir: m.Direction === 0 ? '去程' : '返程',
+            eta: eta.text,
+            cls: eta.cls
+          };
+        });
         if (!rows.length) {
           list.innerHTML = `<div class="empty-state">查無符合站牌，請確認路線編號或縮短站名關鍵字（例如只打 2 個字）</div>`;
           return;
@@ -1868,7 +1869,7 @@
     setInterval(updateClock, 1000);
     setInterval(fetchMarket, 5 * 1000);       // 台股 / 台指期 / 費半：每 5 秒即時更新
     setInterval(fetchCrypto, 5 * 1000);       // 加密貨幣：每 5 秒即時更新
-    setInterval(fetchTransit, 15 * 1000);     // 公車動態：每 15 秒更新
+    setInterval(fetchTransit, 30 * 1000);     // 公車動態：每 30 秒更新（避免 TDX 限流）
     setInterval(() => { fetchWeather(); fetchNotionNews(); updateSyncLabel(); }, 15 * 60 * 1000);
 
     // ===== PWA 安裝與螢幕防休眠 (Wake Lock) =====
