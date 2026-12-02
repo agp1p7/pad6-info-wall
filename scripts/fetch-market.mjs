@@ -10,6 +10,12 @@ const YAHOO_SYMBOLS = [
   { key: 'SOX',    symbol: '^SOX',      name: '費城半導體', code: 'SOX',    decimals: 2 }
 ];
 
+const MACRO_SYMBOLS = [
+  { key: 'US10Y', symbol: '^TNX', name: '10年美債殖利率', code: 'US10Y%', decimals: 3 },
+  { key: 'BRENT', symbol: 'BZ=F', name: '布蘭特原油',     code: 'BRENT',  decimals: 2 },
+  { key: 'GOLD',  symbol: 'GC=F', name: '黃金期貨',       code: 'GOLD',   decimals: 1 }
+];
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
 async function fetchYahoo(item) {
@@ -80,7 +86,8 @@ async function fetchTaifex() {
 async function main() {
   const results = await Promise.allSettled([
     ...YAHOO_SYMBOLS.map(fetchYahoo),
-    fetchTaifex()
+    fetchTaifex(),
+    ...MACRO_SYMBOLS.map(fetchYahoo)
   ]);
 
   const items = [];
@@ -89,6 +96,9 @@ async function main() {
     .map(r => r.value);
   const txfRes = results[YAHOO_SYMBOLS.length];
   const txf = txfRes.status === 'fulfilled' ? txfRes.value : null;
+  const macro = results.slice(YAHOO_SYMBOLS.length + 1)
+    .filter(r => r.status === 'fulfilled' && r.value)
+    .map(r => r.value);
 
   // 排序：加權指數 → 台指期盤後 → 0050 → 00631L → 聯發科 → 鴻勁 → 費半
   const order = ['TWII', 'TXF', '0050', '00631L', '2454', '7769', 'SOX'];
@@ -105,11 +115,12 @@ async function main() {
   const nowTaipei = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16);
   const payload = {
     updatedAt: nowTaipei,
-    items
+    items,
+    macro
   };
 
   fs.writeFileSync(path.resolve('market.json'), JSON.stringify(payload, null, 2) + '\n', 'utf8');
-  console.log(`已更新 market.json（${items.length} 檔，更新時間 ${nowTaipei}）`);
+  console.log(`已更新 market.json（${items.length} 檔股市 + ${macro.length} 檔總經，更新時間 ${nowTaipei}）`);
 }
 
 main().catch(err => {

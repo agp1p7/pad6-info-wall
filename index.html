@@ -846,6 +846,7 @@
             <span>體感</span><strong id="wFeel">--°</strong>
             <span>濕度</span><strong id="wHum">--%</strong>
             <span>降雨</span><strong id="wRain">--%</strong>
+            <span>AQI</span><strong id="wAqi">--</strong>
           </div>
         </div>
         <div class="hourly-strip" id="hourlyStrip"></div>
@@ -879,10 +880,16 @@
         </div>
       </section>
 
-      <!-- 4. Markets (Native Live Quotes + Crypto) -->
+      <!-- 4. Markets (Native Live Quotes + FX/Macro + Crypto) -->
       <section class="panel p-market">
         <div class="panel-head">
-          <span class="panel-label">MARKETS</span>
+          <div style="display:flex; align-items:baseline; gap:14px;">
+            <span class="panel-label">MARKETS</span>
+            <div class="underline-tabs" id="marketTabs">
+              <button class="u-tab active" data-mtab="stocks">台美股</button>
+              <button class="u-tab" data-mtab="macro">匯率總經</button>
+            </div>
+          </div>
           <span class="panel-meta" id="marketUpdated">--:--</span>
         </div>
         <div class="market-table" id="marketTable">
@@ -891,10 +898,16 @@
         <div class="crypto-bar" id="cryptoGrid"></div>
       </section>
 
-      <!-- 5. Taipei Transit -->
+      <!-- 5. Taipei Transit (Bus + YouBike) -->
       <section class="panel p-transit">
         <div class="panel-head">
-          <span class="panel-label">TRANSIT</span>
+          <div style="display:flex; align-items:baseline; gap:14px;">
+            <span class="panel-label">TRANSIT</span>
+            <div class="underline-tabs" id="transitTabs">
+              <button class="u-tab active" data-ttab="bus">公車</button>
+              <button class="u-tab" data-ttab="bike">YouBike</button>
+            </div>
+          </div>
           <span class="panel-meta" id="transitMeta">DEMO</span>
         </div>
         <div class="transit-list" id="transitList"></div>
@@ -1000,9 +1013,15 @@
           </div>
         </div>
 
-        <div class="field-group">
-          <label class="field-label">站牌名稱關鍵字</label>
-          <input class="field-input" id="cfgTdxStop" placeholder="例如：捷運板橋站、忠孝復興" />
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label">公車站牌關鍵字</label>
+            <input class="field-input" id="cfgTdxStop" placeholder="例如：捷運板橋站、忠孝復興" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">YouBike 站名關鍵字</label>
+            <input class="field-input" id="cfgBikeStop" placeholder="例如：捷運大安站、台北車站" />
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -1044,7 +1063,8 @@
       tdxSecret: '',
       tdxCity: 'Taipei',
       tdxRoutes: '307,299',
-      tdxStop: ''
+      tdxStop: '',
+      bikeStop: ''
     };
 
     const DEFAULT_TODOS = [
@@ -1089,6 +1109,10 @@
     let todos = loadJSON('pad6_wall_todos', DEFAULT_TODOS);
     let tdxTokenCache = { token: null, exp: 0 };
     let latestNewsData = null;
+    let activeMarketTab = 'stocks';
+    let activeTransitTab = 'bus';
+    let cachedMarketJson = null;
+    let cachedBikeStations = {};
 
     function loadJSON(key, fallback) {
       try {
@@ -1221,6 +1245,22 @@
       } catch {
         document.getElementById('wDesc').textContent = '無法連線';
       }
+      fetchAirQuality(city);
+    }
+
+    async function fetchAirQuality(city) {
+      const el = document.getElementById('wAqi');
+      try {
+        const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lon}&current=us_aqi`);
+        const data = await res.json();
+        const aqi = data.current?.us_aqi;
+        if (aqi == null) { el.textContent = '--'; return; }
+        const label = aqi <= 50 ? '優' : aqi <= 100 ? '良' : aqi <= 150 ? '敏感' : '不良';
+        el.textContent = `${aqi} ${label}`;
+        el.style.color = aqi <= 50 ? 'var(--down)' : aqi <= 100 ? 'var(--ink-2)' : aqi <= 150 ? 'var(--warn)' : 'var(--up)';
+      } catch {
+        el.textContent = '--';
+      }
     }
 
     // ===== 3. Live Direct Market Quotes (cnyes 5s live + market.json fallback) =====
@@ -1232,6 +1272,13 @@
       { sym: 'TWS:2454:STOCK',   name: '聯發科',     code: '2454',   decimals: 0 },
       { sym: 'TWS:7769:STOCK',   name: '鴻勁',       code: '7769',   decimals: 0 },
       { sym: 'GI:SOX:INDEX',     name: '費城半導體', code: 'SOX',    decimals: 2 }
+    ];
+
+    const CNYES_MACRO = [
+      { sym: 'FX:USDTWD:FOREX', name: '美元/台幣', code: 'USDTWD', decimals: 3 },
+      { sym: 'FX:USDJPY:FOREX', name: '美元/日圓', code: 'USDJPY', decimals: 2 },
+      { sym: 'GI:DXY:INDEX',    name: '美元指數',  code: 'DXY',    decimals: 2 },
+      { sym: 'GI:IXIC:INDEX',   name: '那斯達克',  code: 'NASDAQ', decimals: 2 }
     ];
 
     function applyColorScheme() {
@@ -1274,7 +1321,45 @@
       }).join('');
     }
 
+    async function ensureMarketJson() {
+      if (cachedMarketJson && Date.now() - cachedMarketJson._ts < 5 * 60 * 1000) return cachedMarketJson;
+      try {
+        const res = await fetch(`./market.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          cachedMarketJson = await res.json();
+          cachedMarketJson._ts = Date.now();
+        }
+      } catch {}
+      return cachedMarketJson;
+    }
+
     async function fetchMarket() {
+      const now = new Date();
+      const liveTs = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} LIVE`;
+
+      if (activeMarketTab === 'macro') {
+        try {
+          const syms = CNYES_MACRO.map(w => w.sym).join(',');
+          const [res, mj] = await Promise.all([
+            fetch(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${syms}`, { cache: 'no-store' }),
+            ensureMarketJson()
+          ]);
+          const json = res.ok ? await res.json() : { data: [] };
+          const byId = new Map((json.data || []).map(d => [d['0'], d]));
+          const liveItems = CNYES_MACRO.map(w => {
+            const d = byId.get(w.sym);
+            if (!d || d['6'] == null) return null;
+            return { name: w.name, code: w.code, price: Number(d['6']), pct: Number(d['56'] ?? 0), decimals: w.decimals };
+          }).filter(Boolean);
+          const extra = mj?.macro || [];
+          renderMarketRows([...liveItems, ...extra], liveItems.length ? liveTs : (mj?.updatedAt?.slice(5) || 'CACHED'));
+        } catch {
+          const mj = await ensureMarketJson();
+          renderMarketRows(mj?.macro || [], mj?.updatedAt?.slice(5) || 'CACHED');
+        }
+        return;
+      }
+
       try {
         const syms = CNYES_WATCHLIST.map(w => w.sym).join(',');
         const res = await fetch(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${syms}`, { cache: 'no-store' });
@@ -1294,20 +1379,15 @@
         }).filter(Boolean);
 
         if (items.length) {
-          const now = new Date();
-          const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} LIVE`;
-          renderMarketRows(items, ts);
+          renderMarketRows(items, liveTs);
           return;
         }
         throw new Error('empty cnyes response');
       } catch {
-        // 自動回退至靜態備援 market.json
-        try {
-          const res = await fetch(`./market.json?t=${Date.now()}`, { cache: 'no-store' });
-          if (!res.ok) throw new Error();
-          const data = await res.json();
-          renderMarketRows(data.items || [], data.updatedAt ? data.updatedAt.slice(5) : 'CACHED');
-        } catch {
+        const data = await ensureMarketJson();
+        if (data?.items) {
+          renderMarketRows(data.items, data.updatedAt ? data.updatedAt.slice(5) : 'CACHED');
+        } else {
           document.getElementById('marketTable').innerHTML = `<div class="empty-state">行情暫時無法連線</div>`;
         }
       }
@@ -1412,7 +1492,86 @@
       return { text: `${min} 分`, cls: min <= 3 ? 'eta-soon' : min <= 8 ? 'eta-mid' : 'eta-far' };
     }
 
+    async function fetchYouBike() {
+      const list = document.getElementById('transitList');
+      const meta = document.getElementById('transitMeta');
+      if (!config.tdxId || !config.tdxSecret) {
+        meta.textContent = 'DEMO';
+        const mock = [
+          { name: '捷運大安站(4號出口)', rent: 12, ret: 8 },
+          { name: '捷運忠孝復興站(2號出口)', rent: 5, ret: 15 },
+          { name: '捷運板橋站(1號出口)', rent: 2, ret: 21 }
+        ];
+        list.innerHTML = mock.map(m => `
+          <div class="t-row">
+            <div class="t-left">
+              <span class="t-route">UB2</span>
+              <div style="min-width:0;">
+                <div class="t-stop">${m.name}</div>
+                <div class="t-dir">可還空位 ${m.ret}</div>
+              </div>
+            </div>
+            <span class="t-eta ${m.rent <= 2 ? 'eta-soon' : m.rent <= 5 ? 'eta-mid' : 'eta-far'}">${m.rent} 台</span>
+          </div>`).join('');
+        return;
+      }
+
+      try {
+        meta.textContent = `${config.tdxCity.toUpperCase()} · UB2`;
+        const token = await getTdxToken();
+        const kw = (config.bikeStop || config.tdxStop || '').trim();
+        const city = config.tdxCity || 'Taipei';
+
+        if (!cachedBikeStations[city]) {
+          const sRes = await fetch(`https://tdx.transportdata.tw/api/basic/v2/Bike/Station/City/${city}?$select=StationUID,StationName&$format=JSON`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (sRes.ok) cachedBikeStations[city] = await sRes.json();
+        }
+        const stations = cachedBikeStations[city] || [];
+        const matched = kw
+          ? stations.filter(s => s.StationName?.Zh_tw?.includes(kw)).slice(0, 4)
+          : stations.slice(0, 4);
+
+        if (!matched.length) {
+          list.innerHTML = `<div class="empty-state">查無符合「${escapeHtml(kw)}」的 YouBike 站點</div>`;
+          return;
+        }
+        const filterExpr = matched.map(s => `StationUID eq '${s.StationUID}'`).join(' or ');
+        const aRes = await fetch(`https://tdx.transportdata.tw/api/basic/v2/Bike/Availability/City/${city}?$filter=${encodeURIComponent(filterExpr)}&$format=JSON`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const avail = aRes.ok ? await aRes.json() : [];
+        const byUid = new Map(avail.map(a => [a.StationUID, a]));
+
+        list.innerHTML = matched.map(s => {
+          const a = byUid.get(s.StationUID);
+          const rent = a?.AvailableRentBikes ?? '--';
+          const ret = a?.AvailableReturnBikes ?? '--';
+          const name = (s.StationName?.Zh_tw || '').replace(/^YouBike2\.0_/, '');
+          const cls = typeof rent === 'number' ? (rent <= 2 ? 'eta-soon' : rent <= 5 ? 'eta-mid' : 'eta-far') : 'eta-far';
+          return `
+            <div class="t-row">
+              <div class="t-left">
+                <span class="t-route">UB2</span>
+                <div style="min-width:0;">
+                  <div class="t-stop">${escapeHtml(name)}</div>
+                  <div class="t-dir">可還空位 ${ret}</div>
+                </div>
+              </div>
+              <span class="t-eta ${cls}">${rent} 台</span>
+            </div>`;
+        }).join('');
+      } catch {
+        meta.textContent = 'OFFLINE';
+        list.innerHTML = `<div class="empty-state">YouBike 資料暫時無法連線</div>`;
+      }
+    }
+
     async function fetchTransit() {
+      if (activeTransitTab === 'bike') {
+        return fetchYouBike();
+      }
       const list = document.getElementById('transitList');
       const meta = document.getElementById('transitMeta');
       if (!config.tdxId || !config.tdxSecret) {
@@ -1559,6 +1718,7 @@
       document.getElementById('cfgTdxCity').value = config.tdxCity;
       document.getElementById('cfgTdxRoutes').value = config.tdxRoutes;
       document.getElementById('cfgTdxStop').value = config.tdxStop;
+      document.getElementById('cfgBikeStop').value = config.bikeStop || '';
       document.getElementById('settingsModal').classList.add('open');
     }
 
@@ -1584,7 +1744,8 @@
         tdxSecret: document.getElementById('cfgTdxSecret').value.trim(),
         tdxCity: document.getElementById('cfgTdxCity').value,
         tdxRoutes: document.getElementById('cfgTdxRoutes').value.trim(),
-        tdxStop: document.getElementById('cfgTdxStop').value.trim()
+        tdxStop: document.getElementById('cfgTdxStop').value.trim(),
+        bikeStop: document.getElementById('cfgBikeStop').value.trim()
       };
       tdxTokenCache = { token: null, exp: 0 };
       saveConfig();
@@ -1612,13 +1773,31 @@
       } catch { alert('JSON 格式有誤'); }
     });
 
-    document.querySelectorAll('.u-tab').forEach(btn => {
+    document.querySelectorAll('.p-family .u-tab').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.u-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.p-family .u-tab').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const tab = btn.dataset.tab;
         document.getElementById('panelTodo').classList.toggle('hidden', tab !== 'todo');
         document.getElementById('panelCalendar').classList.toggle('hidden', tab !== 'calendar');
+      });
+    });
+
+    document.querySelectorAll('#marketTabs .u-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#marketTabs .u-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeMarketTab = btn.dataset.mtab;
+        fetchMarket();
+      });
+    });
+
+    document.querySelectorAll('#transitTabs .u-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#transitTabs .u-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTransitTab = btn.dataset.ttab;
+        fetchTransit();
       });
     });
 
@@ -1635,7 +1814,7 @@
     updateClock();
     renderTodos();
     if (config.calendarUrl && config.calendarUrl.startsWith('http')) {
-      document.querySelectorAll('.u-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'calendar'));
+      document.querySelectorAll('.p-family .u-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'calendar'));
       document.getElementById('panelTodo').classList.add('hidden');
       document.getElementById('panelCalendar').classList.remove('hidden');
     }
