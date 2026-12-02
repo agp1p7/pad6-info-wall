@@ -1216,7 +1216,17 @@
       }
     }
 
-    // ===== 3. Native Market Quotes (./market.json + Binance Crypto) =====
+    // ===== 3. Live Direct Market Quotes (cnyes 5s live + market.json fallback) =====
+    const CNYES_WATCHLIST = [
+      { sym: 'TWS:TSE01:INDEX',  name: '加權指數',   code: 'TAIEX',  decimals: 2 },
+      { sym: 'TWF:TXF:FUTURES',  name: '台指期',     code: 'TXF',    decimals: 0 },
+      { sym: 'TWS:0050:STOCK',   name: '元大台灣50', code: '0050',   decimals: 2 },
+      { sym: 'TWS:00631L:STOCK', name: '台灣50正2',  code: '00631L', decimals: 2 },
+      { sym: 'TWS:2454:STOCK',   name: '聯發科',     code: '2454',   decimals: 0 },
+      { sym: 'TWS:7769:STOCK',   name: '鴻勁',       code: '7769',   decimals: 0 },
+      { sym: 'GI:SOX:INDEX',     name: '費城半導體', code: 'SOX',    decimals: 2 }
+    ];
+
     function applyColorScheme() {
       const root = document.documentElement;
       if (config.colorScheme === 'us') {
@@ -1228,41 +1238,71 @@
       }
     }
 
-    async function fetchMarket() {
+    function renderMarketRows(items, timestampText) {
       const table = document.getElementById('marketTable');
       const meta = document.getElementById('marketUpdated');
-      try {
-        const res = await fetch(`./market.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error('market.json error');
-        const data = await res.json();
-        meta.textContent = data.updatedAt ? data.updatedAt.slice(5) : 'LIVE';
+      meta.textContent = timestampText;
+      if (!items.length) {
+        table.innerHTML = `<div class="empty-state">尚無行情資料</div>`;
+        return;
+      }
+      table.innerHTML = items.map(item => {
+        const dec = item.decimals ?? 2;
+        const px = Number(item.price).toLocaleString('en-US', {
+          minimumFractionDigits: dec,
+          maximumFractionDigits: dec
+        });
+        const pct = Number(item.pct || 0);
+        const cls = pct > 0.005 ? 'is-up' : pct < -0.005 ? 'is-down' : 'is-flat';
+        const sign = pct > 0 ? '+' : '';
+        return `
+          <div class="m-row">
+            <div class="m-name-wrap">
+              <span class="m-name">${escapeHtml(item.name)}</span>
+              <span class="m-code">${escapeHtml(item.code)}</span>
+            </div>
+            <span class="m-price">${px}</span>
+            <span class="m-pct ${cls}">${sign}${pct.toFixed(2)}%</span>
+          </div>`;
+      }).join('');
+    }
 
-        const items = data.items || [];
-        if (!items.length) {
-          table.innerHTML = `<div class="empty-state">尚無行情資料</div>`;
+    async function fetchMarket() {
+      try {
+        const syms = CNYES_WATCHLIST.map(w => w.sym).join(',');
+        const res = await fetch(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${syms}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('cnyes http error');
+        const json = await res.json();
+        const byId = new Map((json.data || []).map(d => [d['0'], d]));
+        const items = CNYES_WATCHLIST.map(w => {
+          const d = byId.get(w.sym);
+          if (!d || d['6'] == null) return null;
+          return {
+            name: w.name,
+            code: w.code,
+            price: Number(d['6']),
+            pct: Number(d['56'] ?? 0),
+            decimals: w.decimals
+          };
+        }).filter(Boolean);
+
+        if (items.length) {
+          const now = new Date();
+          const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} LIVE`;
+          renderMarketRows(items, ts);
           return;
         }
-        table.innerHTML = items.map(item => {
-          const dec = item.decimals ?? 2;
-          const px = Number(item.price).toLocaleString('en-US', {
-            minimumFractionDigits: dec,
-            maximumFractionDigits: dec
-          });
-          const pct = Number(item.pct || 0);
-          const cls = pct > 0.005 ? 'is-up' : pct < -0.005 ? 'is-down' : 'is-flat';
-          const sign = pct > 0 ? '+' : '';
-          return `
-            <div class="m-row">
-              <div class="m-name-wrap">
-                <span class="m-name">${escapeHtml(item.name)}</span>
-                <span class="m-code">${escapeHtml(item.code)}</span>
-              </div>
-              <span class="m-price">${px}</span>
-              <span class="m-pct ${cls}">${sign}${pct.toFixed(2)}%</span>
-            </div>`;
-        }).join('');
+        throw new Error('empty cnyes response');
       } catch {
-        table.innerHTML = `<div class="empty-state">行情載入中</div>`;
+        // 自動回退至靜態備援 market.json
+        try {
+          const res = await fetch(`./market.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          renderMarketRows(data.items || [], data.updatedAt ? data.updatedAt.slice(5) : 'CACHED');
+        } catch {
+          document.getElementById('marketTable').innerHTML = `<div class="empty-state">行情暫時無法連線</div>`;
+        }
       }
     }
 
@@ -1595,9 +1635,9 @@
     refreshAll();
 
     setInterval(updateClock, 1000);
-    setInterval(fetchTransit, 30 * 1000);
-    setInterval(fetchCrypto, 60 * 1000);
-    setInterval(fetchMarket, 5 * 60 * 1000);
+    setInterval(fetchMarket, 5 * 1000);       // 台股 / 台指期 / 費半：每 5 秒即時更新
+    setInterval(fetchCrypto, 5 * 1000);       // 加密貨幣：每 5 秒即時更新
+    setInterval(fetchTransit, 15 * 1000);     // 公車動態：每 15 秒更新
     setInterval(() => { fetchWeather(); fetchNotionNews(); updateSyncLabel(); }, 15 * 60 * 1000);
   </script>
 </body>
