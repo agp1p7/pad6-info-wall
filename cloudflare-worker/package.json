@@ -1,0 +1,9 @@
+{
+  "name": "pad6-market",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "rc",
+    "vite": "latest"
+  }
+}
