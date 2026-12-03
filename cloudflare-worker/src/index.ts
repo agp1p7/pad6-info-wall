@@ -23,15 +23,18 @@ const MACRO_LIST = [
 ];
 
 async function fetchYahoo(item) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(item.symbol)}?interval=1m&range=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(item.symbol)}?interval=1d&range=5d`;
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
   if (!res.ok) return null;
   const data = await res.json();
-  const meta = data.chart?.result?.[0]?.meta;
+  const result = data.chart?.result?.[0];
+  const meta = result?.meta;
   if (!meta || meta.regularMarketPrice == null) return null;
 
   const price = Number(meta.regularMarketPrice);
-  const prev = Number(meta.chartPreviousClose ?? meta.previousClose ?? price);
+  const closes = (result.indicators?.quote?.[0]?.close || []).filter(v => v != null && Number.isFinite(v));
+  const prevFromSeries = closes.length >= 2 ? Number(closes[closes.length - 2]) : null;
+  const prev = Number(meta.previousClose ?? prevFromSeries ?? meta.chartPreviousClose ?? price);
   const diff = price - prev;
   const pct = prev ? (diff / prev) * 100 : 0;
   return { key: item.key, name: item.name, code: item.code, price, diff, pct, decimals: item.decimals };
@@ -41,7 +44,11 @@ async function fetchTaifex() {
   async function query(marketType) {
     const res = await fetch('https://mis.taifex.com.tw/futures/api/getQuoteList', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': UA,
+        'Referer': 'https://mis.taifex.com.tw/futures/RegularSession/EquityIndices/FuturesDomestic/'
+      },
       body: JSON.stringify({
         MarketType: marketType,
         SymbolType: 'F',
@@ -74,7 +81,21 @@ async function fetchTaifex() {
       decimals: 0
     };
   }
-  return (await query('1')) || (await query('0'));
+  const direct = (await query('1').catch(() => null)) || (await query('0').catch(() => null));
+  if (direct) return direct;
+
+  // 若期交所暫擋邊緣 IP，備援抓鉅亨網台指期
+  try {
+    const r = await fetch('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWF:TXF:FUTURES', { headers: { 'User-Agent': UA } });
+    if (r.ok) {
+      const j = await r.json();
+      const d = j.data?.[0];
+      if (d && d['6'] != null) {
+        return { key: 'TXF', name: '台指期', code: 'TXF', price: Number(d['6']), diff: Number(d['11'] ?? 0), pct: Number(d['56'] ?? 0), decimals: 0 };
+      }
+    }
+  } catch {}
+  return null;
 }
 
 export default {
