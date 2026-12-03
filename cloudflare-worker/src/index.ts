@@ -1,5 +1,4 @@
-// Cloudflare Worker: Xiaomi Pad 6 專屬即時股市轉發（期交所官方台指期 + Yahoo Finance 即時）
-// 部署方式：在 Cloudflare Dashboard → Workers & Pages → Create Worker → 貼上這整段程式碼 → Deploy
+// Cloudflare Worker: Xiaomi Pad 6 專屬即時股市轉發（與 StockWidget.apk 同源：期交所 + Yahoo 奇摩股市 + Yahoo Finance）
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
@@ -22,22 +21,48 @@ const MACRO_LIST = [
   { key: 'GOLD',   symbol: 'GC=F',      name: '黃金期貨',      code: 'GOLD',   decimals: 1 }
 ];
 
-async function fetchYahoo(item) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(item.symbol)}?interval=1d&range=5d`;
+function parseNum(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'object') return parseNum(v.raw ?? v.sort ?? v.fmt);
+  const n = Number(String(v).replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+// 與 StockWidget.apk 完全同源：Yahoo 奇摩股市即時批次 API（單次呼叫、昨收最準）
+async function fetchYahooTwBatch(list) {
+  const encoded = list.map(i => encodeURIComponent(i.symbol)).join('%2C');
+  const url = `https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;symbols=${encoded}`;
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+  if (!res.ok) return new Map();
+  const rows = await res.json();
+  const map = new Map();
+  if (!Array.isArray(rows)) return map;
+  for (const row of rows) {
+    if (!row?.symbol) continue;
+    const price = parseNum(row.price);
+    const prev = parseNum(row.regularMarketPreviousClose);
+    if (price == null) continue;
+    const base = prev && prev > 0 ? prev : price;
+    const diff = price - base;
+    const pct = base ? (diff / base) * 100 : 0;
+    map.set(String(row.symbol).toUpperCase(), { price, diff, pct });
+  }
+  return map;
+}
+
+async function fetchYahooChart(item) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(item.symbol)}?interval=1d&range=2d`;
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
   if (!res.ok) return null;
   const data = await res.json();
-  const result = data.chart?.result?.[0];
-  const meta = result?.meta;
+  const meta = data.chart?.result?.[0]?.meta;
   if (!meta || meta.regularMarketPrice == null) return null;
-
   const price = Number(meta.regularMarketPrice);
-  const closes = (result.indicators?.quote?.[0]?.close || []).filter(v => v != null && Number.isFinite(v));
-  const prevFromSeries = closes.length >= 2 ? Number(closes[closes.length - 2]) : null;
-  const prev = Number(meta.previousClose ?? prevFromSeries ?? meta.chartPreviousClose ?? price);
+  const prev = Number(meta.previousClose ?? meta.chartPreviousClose ?? price);
   const diff = price - prev;
   const pct = prev ? (diff / prev) * 100 : 0;
-  return { key: item.key, name: item.name, code: item.code, price, diff, pct, decimals: item.decimals };
+  return { price, diff, pct };
 }
 
 async function fetchTaifex() {
@@ -47,7 +72,7 @@ async function fetchTaifex() {
       headers: {
         'Content-Type': 'application/json',
         'User-Agent': UA,
-        'Referer': 'https://mis.taifex.com.tw/futures/RegularSession/EquityIndices/FuturesDomestic/'
+        Referer: 'https://mis.taifex.com.tw/futures/RegularSession/EquityIndices/FuturesDomestic/'
       },
       body: JSON.stringify({
         MarketType: marketType,
@@ -67,10 +92,11 @@ async function fetchTaifex() {
     const suffix = marketType === '1' ? '-M' : '-F';
     const front = list.find(x => x.SymbolID && x.SymbolID.endsWith(suffix) && !x.SymbolID.includes('/') && x.CLastPrice);
     if (!front) return null;
-    const price = Number(front.CLastPrice);
-    const ref = Number(front.CRefPrice || price);
-    const diff = Number(front.CDiff ?? (price - ref));
-    const pct = Number(front.CDiffRate ?? (ref ? (diff / ref) * 100 : 0));
+    const price = parseNum(front.CLastPrice);
+    if (price == null) return null;
+    const ref = parseNum(front.CRefPrice) ?? price;
+    const diff = parseNum(front.CDiff) ?? (price - ref);
+    const pct = parseNum(front.CDiffRate) ?? (ref ? (diff / ref) * 100 : 0);
     return {
       key: 'TXF',
       name: marketType === '1' ? '台指期盤後' : '台指期日盤',
@@ -81,10 +107,10 @@ async function fetchTaifex() {
       decimals: 0
     };
   }
+
   const direct = (await query('1').catch(() => null)) || (await query('0').catch(() => null));
   if (direct) return direct;
 
-  // 若期交所暫擋邊緣 IP，備援抓鉅亨網台指期
   try {
     const r = await fetch('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWF:TXF:FUTURES', { headers: { 'User-Agent': UA } });
     if (r.ok) {
@@ -96,6 +122,16 @@ async function fetchTaifex() {
     }
   } catch {}
   return null;
+}
+
+async function resolveList(list) {
+  const twMap = await fetchYahooTwBatch(list).catch(() => new Map());
+  const out = await Promise.all(list.map(async item => {
+    const hit = twMap.get(item.symbol.toUpperCase()) || (await fetchYahooChart(item).catch(() => null));
+    if (!hit) return null;
+    return { key: item.key, name: item.name, code: item.code, price: hit.price, diff: hit.diff, pct: hit.pct, decimals: item.decimals };
+  }));
+  return out.filter(Boolean);
 }
 
 export default {
@@ -116,18 +152,15 @@ export default {
 
     try {
       if (mode === 'macro') {
-        const res = await Promise.allSettled(MACRO_LIST.map(fetchYahoo));
-        const macro = res.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
+        const macro = await resolveList(MACRO_LIST);
         return new Response(JSON.stringify({ ok: true, ts: Date.now(), macro }), { headers: cors });
       }
 
-      const [yahooRes, txfRes] = await Promise.all([
-        Promise.allSettled(STOCK_LIST.map(fetchYahoo)),
+      const [stockItems, txf] = await Promise.all([
+        resolveList(STOCK_LIST),
         fetchTaifex().catch(() => null)
       ]);
-      const all = yahooRes.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
-      if (txfRes) all.push(txfRes);
-
+      const all = [...stockItems, ...(txf ? [txf] : [])];
       const order = ['TWII', 'TXF', '0050', '00631L', '2454', '7769', 'SOX'];
       const items = order.map(k => all.find(x => x.key === k)).filter(Boolean);
 
