@@ -2,8 +2,11 @@ name: Sync Notion Daily News Briefing
 
 on:
   schedule:
-    # 每天台灣時間 08:15（UTC 00:15）自動抓取最新 Notion 國際新聞簡報
-    - cron: '15 0 * * *'
+    # 錯開整點/15分尖峰，每天台灣時間 08:17、08:47、09:17、12:17 自動檢查同步（有新簡報才推送）
+    - cron: '17 0 * * *'
+    - cron: '47 0 * * *'
+    - cron: '17 1 * * *'
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
