@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pad6-wall-v6';
+const CACHE_NAME = 'pad6-wall-v7';
 const CORE_ASSETS = [
   './',
   './index.html',
