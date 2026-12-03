@@ -1051,6 +1051,11 @@
           <label class="field-label">YouBike 站名關鍵字</label>
           <input class="field-input" id="cfgBikeStop" placeholder="例如：臺大男、捷運大安站" />
         </div>
+
+        <div class="field-group">
+          <label class="field-label">Cloudflare Worker 報價代理網址（選填，零延遲期交所＋Yahoo）</label>
+          <input class="field-input" id="cfgWorkerUrl" placeholder="https://xxx.yourname.workers.dev" />
+        </div>
       </div>
       <div class="modal-foot">
         <div style="display:flex; gap:8px;">
@@ -1093,7 +1098,8 @@
       tdxRoutes: '基隆路幹線,1,254',
       tdxStop: '基隆長興街口',
       tdxDir: '0',
-      bikeStop: '臺大男'
+      bikeStop: '臺大男',
+      workerUrl: ''
     };
 
     const DEFAULT_TODOS = [
@@ -1128,6 +1134,7 @@
           tdx_stop: 'tdxStop',
           tdx_dir: 'tdxDir',
           bike_stop: 'bikeStop',
+          worker: 'workerUrl',
           cal: 'calendarUrl'
         };
         for (const [k, field] of Object.entries(map)) {
@@ -1405,6 +1412,22 @@
     async function fetchMarket() {
       const now = new Date();
       const liveTs = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} LIVE`;
+
+      // 若已設定專屬 Cloudflare Worker，優先直連（期交所官方台指期＋Yahoo 即時費半與台美股，零延遲）
+      if (config.workerUrl && config.workerUrl.startsWith('http')) {
+        try {
+          const base = config.workerUrl.replace(/\/+$/, '');
+          const res = await fetch(`${base}/?mode=${activeMarketTab}&_=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            const list = activeMarketTab === 'macro' ? data.macro : data.items;
+            if (Array.isArray(list) && list.length) {
+              renderMarketRows(list, liveTs);
+              return;
+            }
+          }
+        } catch {}
+      }
 
       if (activeMarketTab === 'macro') {
         try {
@@ -1861,6 +1884,7 @@
       document.getElementById('cfgTdxStop').value = config.tdxStop;
       document.getElementById('cfgTdxDir').value = config.tdxDir ?? '';
       document.getElementById('cfgBikeStop').value = config.bikeStop || '';
+      document.getElementById('cfgWorkerUrl').value = config.workerUrl || '';
       document.getElementById('settingsModal').classList.add('open');
     }
 
@@ -1888,7 +1912,8 @@
         tdxRoutes: document.getElementById('cfgTdxRoutes').value.trim(),
         tdxStop: document.getElementById('cfgTdxStop').value.trim(),
         tdxDir: document.getElementById('cfgTdxDir').value,
-        bikeStop: document.getElementById('cfgBikeStop').value.trim()
+        bikeStop: document.getElementById('cfgBikeStop').value.trim(),
+        workerUrl: document.getElementById('cfgWorkerUrl').value.trim()
       };
       tdxTokenCache = { token: null, exp: 0 };
       saveConfig();
@@ -1944,7 +1969,7 @@
       });
     });
 
-    const BUILD_ID = '20261202-v8';
+    const BUILD_ID = '20261204-v9';
     document.getElementById('todoAddBtn').addEventListener('click', addTodo);
     document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
     document.getElementById('btnRefresh').addEventListener('click', async () => {
