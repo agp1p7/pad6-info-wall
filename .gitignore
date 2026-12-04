@@ -1,3 +1,5 @@
 node_modules/
 .cloudflare/
 dist/
+*.local.md
+CONVERSATION_LOG.local.md
