@@ -168,8 +168,112 @@ async function fetchTaifex() {
   return null;
 }
 
+const NOTION_DATABASE_ID = '41af66fd-5fd7-81fe-bb92-f1f0971b2bcc';
+const NOTION_VERSION = '2022-06-28';
+
+function richTextToPlain(richText = []) {
+  return richText.map(t => t.plain_text || '').join('').trim();
+}
+
+async function fetchNotionBlockChildren(blockId, headers) {
+  const results = [];
+  let cursor;
+  do {
+    const url = `https://api.notion.com/v1/blocks/${blockId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) throw new Error(`Notion blocks error (${res.status})`);
+    const data = await res.json();
+    results.push(...(data.results || []));
+    cursor = data.has_more ? data.next_cursor : null;
+  } while (cursor);
+  return results;
+}
+
+async function fetchLatestNotionNews(env) {
+  const token = env?.NOTION_TOKEN;
+  if (!token) throw new Error('NOTION_TOKEN secret is not configured');
+
+  const dbId = env?.NOTION_DATABASE_ID || NOTION_DATABASE_ID;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Notion-Version': NOTION_VERSION,
+    'Content-Type': 'application/json'
+  };
+
+  const queryRes = await fetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      sorts: [{ property: '日期', direction: 'descending' }],
+      page_size: 1
+    })
+  });
+  if (!queryRes.ok) throw new Error(`Notion query error (${queryRes.status})`);
+
+  const queryData = await queryRes.json();
+  const page = queryData.results?.[0];
+  if (!page) throw new Error('No briefing page found in Notion database');
+
+  const title = richTextToPlain(page.properties?.['標題']?.title) || '國際政經新聞簡報';
+  const date = page.properties?.['日期']?.date?.start || new Date().toISOString().slice(0, 10);
+  const notionUrl = page.url || `https://www.notion.so/${page.id.replace(/-/g, '')}`;
+
+  const blocks = await fetchNotionBlockChildren(page.id, headers);
+  const highlights = [];
+  const articles = [];
+  let updatedAt = `${date} (Asia/Taipei)`;
+  let currentArticle = null;
+
+  for (const b of blocks) {
+    if (b.type === 'callout') {
+      const text = richTextToPlain(b.callout?.rich_text);
+      if (text.includes('更新時間')) {
+        const m = text.match(/更新時間[：:]\s*([^｜|]+)/);
+        if (m) updatedAt = m[1].trim();
+      }
+      if (text.includes('今日 30 秒重點') && b.has_children) {
+        const children = await fetchNotionBlockChildren(b.id, headers);
+        for (const c of children) {
+          if (c.type === 'bulleted_list_item') {
+            const full = richTextToPlain(c.bulleted_list_item?.rich_text);
+            const parts = full.split(/[：:]/);
+            const lead = parts.shift()?.trim() || full;
+            const detail = parts.join('：').trim();
+            if (lead) highlights.push({ lead, detail });
+          }
+        }
+      }
+    } else if (b.type === 'heading_3') {
+      const h3 = richTextToPlain(b.heading_3?.rich_text).replace(/^\d+\.\s*/, '');
+      if (h3) {
+        currentArticle = { tag: '', title: h3, summary: '' };
+        articles.push(currentArticle);
+      }
+    } else if (b.type === 'paragraph' && currentArticle) {
+      const p = richTextToPlain(b.paragraph?.rich_text);
+      if (!p) continue;
+      if (p.includes('🏷️') || p.includes('【')) {
+        const tm = p.match(/【([^】]+)】/);
+        if (tm && !currentArticle.tag) currentArticle.tag = tm[1].split(/[／/]/)[0].trim();
+      } else if (!currentArticle.summary) {
+        currentArticle.summary = p.length > 180 ? p.slice(0, 178) + '…' : p;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    title,
+    date,
+    updatedAt,
+    notionUrl,
+    highlights: highlights.slice(0, 5),
+    articles: articles.slice(0, 10)
+  };
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -182,9 +286,29 @@ export default {
     }
 
     const url = new URL(request.url);
-    const mode = url.searchParams.get('mode') || 'stocks';
+    const mode = url.pathname === '/news' ? 'news' : (url.searchParams.get('mode') || 'stocks');
 
     try {
+      if (mode === 'news') {
+        const bypassCache = url.searchParams.get('refresh') === '1';
+        const cache = caches.default;
+        const cacheKey = new Request(`${url.origin}/news`, { method: 'GET' });
+
+        if (!bypassCache) {
+          const cached = await cache.match(cacheKey);
+          if (cached) return cached;
+        }
+
+        const news = await fetchLatestNotionNews(env);
+        const newsHeaders = {
+          ...cors,
+          'Cache-Control': 'public, max-age=300'
+        };
+        const resp = new Response(JSON.stringify(news), { headers: newsHeaders });
+        ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+        return resp;
+      }
+
       if (mode === 'macro') {
         const macro = await fetchList(MACRO_LIST);
         const order = MACRO_LIST.map(x => x.key);

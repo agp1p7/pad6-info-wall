@@ -1805,14 +1805,28 @@
     }
 
     // ===== 6. Notion Daily Briefing =====
-    async function fetchNotionNews() {
+    async function fetchNotionNews(forceRefresh = false) {
       const container = document.getElementById('newsHighlights');
       const badge = document.getElementById('newsDateBadge');
       const link = document.getElementById('newsNotionLink');
       try {
-        const res = await fetch(`./news.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
+        let data = null;
+        if (config.workerUrl && config.workerUrl.startsWith('http')) {
+          try {
+            const base = config.workerUrl.replace(/\/+$/, '');
+            const qs = forceRefresh ? `?refresh=1&_=${Date.now()}` : `?_=${Date.now()}`;
+            const wRes = await fetch(`${base}/news${qs}`, { cache: 'no-store' });
+            if (wRes.ok) {
+              const wJson = await wRes.json();
+              if (wJson && (wJson.highlights?.length || wJson.articles?.length)) data = wJson;
+            }
+          } catch {}
+        }
+        if (!data) {
+          const res = await fetch(`./news.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error();
+          data = await res.json();
+        }
         latestNewsData = data;
         document.getElementById('newsCardTitle').textContent = `BRIEFING · ${data.title || '每日國際政經新聞簡報'}`;
         badge.textContent = data.date || '';
@@ -1860,11 +1874,11 @@
         `UPDATED ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     }
 
-    async function refreshAll() {
+    async function refreshAll(forceRefresh = false) {
       document.getElementById('wallTitle').textContent = config.title || 'HOME · TAIPEI';
       applyColorScheme();
       renderCalendar();
-      await Promise.allSettled([fetchWeather(), fetchMarket(), fetchCrypto(), fetchTransit(), fetchNotionNews()]);
+      await Promise.allSettled([fetchWeather(), fetchMarket(), fetchCrypto(), fetchTransit(), fetchNotionNews(forceRefresh)]);
       updateSyncLabel();
     }
 
@@ -1970,7 +1984,7 @@
       });
     });
 
-    const BUILD_ID = '20261204-v10';
+    const BUILD_ID = '20261205-v11';
     document.getElementById('todoAddBtn').addEventListener('click', addTodo);
     document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
     document.getElementById('btnRefresh').addEventListener('click', async () => {
@@ -1982,7 +1996,7 @@
           return;
         }
       } catch {}
-      refreshAll();
+      refreshAll(true);
     });
     document.getElementById('btnFullscreen').addEventListener('click', () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
