@@ -1590,9 +1590,51 @@
       return String(s || '').replace(/臺/g, '台').trim().toLowerCase();
     }
 
+    function formatTaipeiSec(sec) {
+      if (sec === -1) return { text: '未發車', cls: 'eta-far' };
+      if (sec === -2) return { text: '交管不停', cls: 'eta-far' };
+      if (sec === -3) return { text: '末班已過', cls: 'eta-far' };
+      if (sec === -4) return { text: '今日停駛', cls: 'eta-far' };
+      if (sec < 0 || sec == null) return { text: '--', cls: 'eta-far' };
+      if (sec <= 60) return { text: '進站中', cls: 'eta-soon' };
+      const min = Math.round(sec / 60);
+      return { text: `${min} 分`, cls: min <= 3 ? 'eta-soon' : min <= 8 ? 'eta-mid' : 'eta-far' };
+    }
+
     async function fetchYouBike() {
       const list = document.getElementById('transitList');
       const meta = document.getElementById('transitMeta');
+
+      // 優先走 Cloudflare Worker（台北市政府官方免金鑰 YouBike 2.0 即時資料，永不過期）
+      if (config.workerUrl && config.workerUrl.startsWith('http') && (!config.tdxCity || config.tdxCity === 'Taipei')) {
+        try {
+          const base = config.workerUrl.replace(/\/+$/, '');
+          const kw = (config.bikeStop || '臺大男').trim();
+          const res = await fetch(`${base}/?mode=bike&kw=${encodeURIComponent(kw)}&_=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.rows) && data.rows.length) {
+              meta.textContent = 'TAIPEI · UB2';
+              list.innerHTML = data.rows.map(m => {
+                const cls = m.rent <= 2 ? 'eta-soon' : m.rent <= 5 ? 'eta-mid' : 'eta-far';
+                return `
+                  <div class="t-row">
+                    <div class="t-left">
+                      <span class="t-route">UB2</span>
+                      <div style="min-width:0;">
+                        <div class="t-stop">${escapeHtml(m.name)}</div>
+                        <div class="t-dir">可還空位 ${m.ret}</div>
+                      </div>
+                    </div>
+                    <span class="t-eta ${cls}">${m.rent} 台</span>
+                  </div>`;
+              }).join('');
+              return;
+            }
+          }
+        } catch {}
+      }
+
       if (!config.tdxId || !config.tdxSecret) {
         meta.textContent = 'DEMO';
         const mock = [
@@ -1695,6 +1737,36 @@
       }
       const list = document.getElementById('transitList');
       const meta = document.getElementById('transitMeta');
+
+      // 優先走 Cloudflare Worker（台北市政府官方免金鑰公車即時資料：基隆長興街口→往捷運六張犁站）
+      if (config.workerUrl && config.workerUrl.startsWith('http') && (!config.tdxCity || config.tdxCity === 'Taipei') && normZh(config.tdxStop || '基隆長興').includes('基隆長興')) {
+        try {
+          const base = config.workerUrl.replace(/\/+$/, '');
+          const res = await fetch(`${base}/?mode=bus&_=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.rows) && data.rows.length) {
+              meta.textContent = 'TAIPEI';
+              list.innerHTML = data.rows.map(m => {
+                const eta = formatTaipeiSec(m.sec);
+                return `
+                  <div class="t-row">
+                    <div class="t-left">
+                      <span class="t-route">${escapeHtml(m.route)}</span>
+                      <div style="min-width:0;">
+                        <div class="t-stop">${escapeHtml(m.stop)}</div>
+                        <div class="t-dir">${escapeHtml(m.dir)}</div>
+                      </div>
+                    </div>
+                    <span class="t-eta ${eta.cls}">${eta.text}</span>
+                  </div>`;
+              }).join('');
+              return;
+            }
+          }
+        } catch {}
+      }
+
       if (!config.tdxId || !config.tdxSecret) {
         meta.textContent = 'DEMO';
         const mock = [
@@ -1984,7 +2056,7 @@
       });
     });
 
-    const BUILD_ID = '20261205-v11';
+    const BUILD_ID = '20261206-v12';
     document.getElementById('todoAddBtn').addEventListener('click', addTodo);
     document.getElementById('todoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
     document.getElementById('btnRefresh').addEventListener('click', async () => {

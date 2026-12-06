@@ -272,6 +272,57 @@ async function fetchLatestNotionNews(env) {
   };
 }
 
+const TAIPEI_BUS_STOPS = [
+  { stopId: '14748', route: '基隆路幹線', stop: '基隆長興街口', dir: '往捷運六張犁站' },
+  { stopId: '17604', route: '254',       stop: '基隆長興街口', dir: '往捷運六張犁站' },
+  { stopId: '16880', route: '1',         stop: '基隆長興街口', dir: '往捷運六張犁站' }
+];
+
+async function fetchTaipeiBus() {
+  const res = await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz', {
+    headers: { 'User-Agent': UA }
+  });
+  if (!res.ok || !res.body) throw new Error('Taipei bus feed error');
+  const text = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text();
+  const data = JSON.parse(text);
+  const info = data.BusInfo || [];
+  const byStop = new Map();
+  for (const row of info) {
+    const sid = String(row.StopID);
+    if (sid === '14748' || sid === '17604' || sid === '16880') {
+      byStop.set(sid, Number(row.EstimateTime));
+    }
+  }
+  const rows = TAIPEI_BUS_STOPS.map(s => {
+    const sec = byStop.has(s.stopId) ? byStop.get(s.stopId) : -1;
+    return { route: s.route, stop: s.stop, dir: s.dir, sec };
+  });
+  rows.sort((a, b) => {
+    const ta = a.sec >= 0 ? a.sec : 999999;
+    const tb = b.sec >= 0 ? b.sec : 999999;
+    return ta - tb;
+  });
+  return rows;
+}
+
+async function fetchTaipeiYouBike(kw) {
+  const res = await fetch('https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json', {
+    headers: { 'User-Agent': UA }
+  });
+  if (!res.ok) throw new Error('YouBike feed error');
+  const list = await res.json();
+  const norm = s => String(s || '').replace(/臺/g, '台').toLowerCase();
+  const needle = norm(kw || '臺大男');
+  const matched = (Array.isArray(list) ? list : [])
+    .filter(x => norm(x.sna).includes(needle))
+    .slice(0, 4);
+  return matched.map(x => ({
+    name: String(x.sna || '').replace(/^YouBike2\.0_/, ''),
+    rent: Number(x.available_rent_bikes ?? 0),
+    ret: Number(x.available_return_bikes ?? 0)
+  }));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const cors = {
@@ -289,6 +340,17 @@ export default {
     const mode = url.pathname === '/news' ? 'news' : (url.searchParams.get('mode') || 'stocks');
 
     try {
+      if (mode === 'bus') {
+        const rows = await fetchTaipeiBus();
+        return new Response(JSON.stringify({ ok: true, ts: Date.now(), rows }), { headers: cors });
+      }
+
+      if (mode === 'bike') {
+        const kw = url.searchParams.get('kw') || '臺大男';
+        const rows = await fetchTaipeiYouBike(kw);
+        return new Response(JSON.stringify({ ok: true, ts: Date.now(), rows }), { headers: cors });
+      }
+
       if (mode === 'news') {
         const bypassCache = url.searchParams.get('refresh') === '1';
         const cache = caches.default;
