@@ -74,30 +74,43 @@
       background: var(--bg);
     }
 
-    /* Floating Auto-Hide Dock + Full-Width Bottom Swipe Strip */
-    .dock-hotspot {
+    /* Gesture-Safe Floating Orb Switcher (bottom-right, away from HyperOS system edges) */
+    .dock-orb {
       position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 28px;
+      right: 18px;
+      bottom: 22px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(20, 23, 29, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      font-size: 18px;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
-      padding-bottom: 6px;
+      opacity: 0.42;
       z-index: 60;
       cursor: pointer;
       touch-action: none;
+      transition: opacity 0.2s ease, transform 0.18s ease, border-color 0.2s ease;
+    }
+
+    .dock-orb:hover, .dock-orb.active {
+      opacity: 1;
+      border-color: rgba(240, 176, 184, 0.55);
+      transform: scale(1.06);
     }
 
     .swipe-toast {
       position: fixed;
-      bottom: 36px;
-      left: 50%;
-      transform: translateX(-50%) translateY(10px);
-      padding: 7px 16px;
+      bottom: 78px;
+      right: 18px;
+      padding: 7px 15px;
       border-radius: 999px;
-      background: rgba(18, 21, 28, 0.92);
+      background: rgba(18, 21, 28, 0.94);
       border: 1px solid var(--border-strong);
       color: #fff;
       font-size: 13.5px;
@@ -111,27 +124,15 @@
     }
     .swipe-toast.show {
       opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    .dock-handle {
-      width: 44px;
-      height: 4px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.24);
-      transition: background 0.2s ease, width 0.2s ease, opacity 0.2s ease;
-    }
-
-    .dock-hotspot:hover .dock-handle {
-      background: rgba(240, 176, 184, 0.7);
-      width: 64px;
+      transform: translateY(-4px);
     }
 
     .dock-bar {
       position: fixed;
-      left: 50%;
-      bottom: 14px;
-      transform: translateX(-50%) translateY(96px);
+      right: 18px;
+      bottom: 74px;
+      transform: translateY(14px) scale(0.96);
+      transform-origin: bottom right;
       opacity: 0;
       pointer-events: none;
       height: 48px;
@@ -140,17 +141,17 @@
       align-items: center;
       gap: 8px;
       border-radius: 999px;
-      background: rgba(18, 21, 28, 0.9);
+      background: rgba(18, 21, 28, 0.94);
       border: 1px solid var(--border-strong);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
       backdrop-filter: blur(18px);
       z-index: 70;
-      max-width: calc(100vw - 24px);
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      max-width: calc(100vw - 36px);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
     }
 
     .dock-bar.open {
-      transform: translateX(-50%) translateY(0);
+      transform: translateY(0) scale(1);
       opacity: 1;
       pointer-events: auto;
     }
@@ -615,12 +616,10 @@
       </section>
     </main>
 
-    <!-- Floating Auto-Hide Dock -->
+    <!-- Gesture-Safe Floating Orb + Dock -->
     <div class="swipe-toast" id="swipeToast"></div>
     <div class="dock-scrim" id="dockScrim"></div>
-    <div class="dock-hotspot" id="dockHotspot" title="左右滑動切頁｜點擊或上滑開啟切換列">
-      <div class="dock-handle"></div>
-    </div>
+    <button class="dock-orb" id="dockOrb" title="輕點展開選單｜按住左右或上下滑動直接切頁">🏠</button>
     <nav class="dock-bar" id="dockBar" aria-label="桌搭模式切換">
       <div class="dock-tabs">
         <button class="dock-btn active" data-tab="wall"><span class="ico">🏠</span>資訊牆</button>
@@ -727,6 +726,7 @@
 
       function switchTab(tabId) {
         activeTab = tabId;
+        dockOrb.textContent = tabIcons[tabId] || '🏠';
         dockBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
         panels.forEach(p => p.classList.toggle('active', p.id === `panel-${tabId}`));
         if (tabId === 'coffee') {
@@ -748,12 +748,19 @@
         }
       }
 
-      // Auto-hide Floating Dock + Left/Right Swipe Page Switching
+      // Gesture-Safe Floating Orb + Dock
       const dockBar = document.getElementById('dockBar');
       const dockScrim = document.getElementById('dockScrim');
-      const dockHotspot = document.getElementById('dockHotspot');
+      const dockOrb = document.getElementById('dockOrb');
       const swipeToast = document.getElementById('swipeToast');
       const tabOrder = ['wall', 'coffee', 'board', 'focus', 'deck'];
+      const tabIcons = {
+        wall: '🏠',
+        coffee: '☕',
+        board: '✏️',
+        focus: '🍅',
+        deck: '🎛️'
+      };
       const tabLabels = {
         wall: '🏠 資訊牆',
         coffee: '☕ 咖啡角',
@@ -782,6 +789,7 @@
       function openDock() {
         dockBar.classList.add('open');
         dockScrim.classList.add('open');
+        dockOrb.classList.add('active');
         clearTimeout(dockHideTimer);
         dockHideTimer = setTimeout(closeDock, 5500);
       }
@@ -789,6 +797,7 @@
       function closeDock() {
         dockBar.classList.remove('open');
         dockScrim.classList.remove('open');
+        dockOrb.classList.remove('active');
         clearTimeout(dockHideTimer);
       }
 
@@ -798,25 +807,38 @@
         dockHideTimer = setTimeout(closeDock, 5500);
       });
 
-      // Bottom edge strip: swipe left/right to switch pages, swipe up or tap center to open dock
-      let edgeStartX = null;
-      let edgeStartY = null;
-      dockHotspot.addEventListener('pointerdown', e => {
-        edgeStartX = e.clientX;
-        edgeStartY = e.clientY;
-        dockHotspot.setPointerCapture?.(e.pointerId);
+      // Floating Orb: tap to toggle dock, swipe in any direction to switch page directly
+      let orbX = null;
+      let orbY = null;
+      dockOrb.addEventListener('pointerdown', e => {
+        orbX = e.clientX;
+        orbY = e.clientY;
+        dockOrb.classList.add('active');
+        dockOrb.setPointerCapture?.(e.pointerId);
       });
-      dockHotspot.addEventListener('pointerup', e => {
-        if (edgeStartX === null) return;
-        const dx = e.clientX - edgeStartX;
-        const dy = e.clientY - edgeStartY;
-        edgeStartX = null;
-        edgeStartY = null;
-        if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy)) {
-          stepTab(dx < 0 ? 1 : -1);
-        } else if (dy <= -14 || (Math.abs(dx) < 12 && Math.abs(dy) < 12)) {
-          openDock();
+      dockOrb.addEventListener('pointerup', e => {
+        if (orbX === null) return;
+        const dx = e.clientX - orbX;
+        const dy = e.clientY - orbY;
+        orbX = null;
+        orbY = null;
+        const absX = Math.abs(dx), absY = Math.abs(dy);
+        if (Math.max(absX, absY) >= 26) {
+          closeDock();
+          if (absX >= absY) {
+            stepTab(dx < 0 ? 1 : -1);
+          } else {
+            stepTab(dy < 0 ? 1 : -1);
+          }
+        } else {
+          if (dockBar.classList.contains('open')) closeDock();
+          else openDock();
         }
+      });
+      dockOrb.addEventListener('pointercancel', () => {
+        orbX = null;
+        orbY = null;
+        if (!dockBar.classList.contains('open')) dockOrb.classList.remove('active');
       });
 
       // Also allow swiping anywhere on Focus panel (non-canvas, non-iframe)
