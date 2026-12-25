@@ -80,32 +80,57 @@
       top: 0;
       left: 0;
       right: 0;
-      height: 36px;
+      height: 44px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 10px;
       z-index: 60;
       touch-action: none;
-      background: linear-gradient(to bottom, rgba(13, 15, 18, 0.55), transparent);
+      background: linear-gradient(to bottom, rgba(13, 15, 18, 0.65), transparent);
     }
+
+    .top-actions {
+      position: fixed;
+      top: 7px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 65;
+    }
+
+    .top-cfg-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(18, 21, 28, 0.55);
+      color: rgba(255, 255, 255, 0.7);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .top-cfg-btn:hover { color: #fff; background: rgba(18, 21, 28, 0.9); }
 
     .page-dots {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 5px 12px;
+      gap: 8px;
+      padding: 6px 14px;
       border-radius: 999px;
-      background: rgba(18, 21, 28, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(18, 21, 28, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       backdrop-filter: blur(8px);
     }
 
     .page-dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.3);
       border: 0;
       padding: 0;
       cursor: pointer;
@@ -113,28 +138,9 @@
     }
 
     .page-dot.active {
-      width: 20px;
+      width: 22px;
       background: var(--accent);
     }
-
-    .top-cfg-btn {
-      position: fixed;
-      top: 5px;
-      right: 10px;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: 0;
-      background: rgba(18, 21, 28, 0.45);
-      color: rgba(255, 255, 255, 0.55);
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      z-index: 65;
-    }
-    .top-cfg-btn:hover { color: #fff; background: rgba(18, 21, 28, 0.85); }
 
     .swipe-toast {
       position: fixed;
@@ -622,7 +628,10 @@
         <button class="page-dot" data-tab="deck" aria-label="快捷控台"></button>
       </div>
     </div>
-    <button class="top-cfg-btn" id="btnSettings" title="設定">⚙</button>
+    <div class="top-actions">
+      <button class="top-cfg-btn" id="btnFullscreen" title="全螢幕">⛶</button>
+      <button class="top-cfg-btn" id="btnSettings" title="設定">⚙</button>
+    </div>
     <div class="swipe-toast" id="swipeToast"></div>
   </div>
 
@@ -781,28 +790,60 @@
         }, { passive: true });
       }
 
-      // 1. Top swipe strip (works over ALL pages including external iframes)
-      let topX = null, topY = null;
+      // 1. Top swipe strip (Touch + Pointer for Android & desktop, works over ALL pages)
+      let topX = null, topY = null, topUsedTouch = false;
+      topSwipeZone.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1 || e.target.closest('.page-dot')) return;
+        topUsedTouch = true;
+        topX = e.touches[0].clientX;
+        topY = e.touches[0].clientY;
+      }, { passive: true });
+      topSwipeZone.addEventListener('touchend', e => {
+        if (topX === null || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - topX;
+        const dy = e.changedTouches[0].clientY - topY;
+        topX = null; topY = null;
+        if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy)) {
+          stepTab(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
       topSwipeZone.addEventListener('pointerdown', e => {
-        if (e.target.closest('.page-dot')) return;
+        if (topUsedTouch || e.pointerType === 'touch' || e.target.closest('.page-dot')) return;
         topX = e.clientX; topY = e.clientY;
         topSwipeZone.setPointerCapture?.(e.pointerId);
       });
       topSwipeZone.addEventListener('pointerup', e => {
-        if (topX === null) return;
+        if (topUsedTouch || e.pointerType === 'touch' || topX === null) return;
         const dx = e.clientX - topX, dy = e.clientY - topY;
         topX = null; topY = null;
-        if (Math.abs(dx) >= 34 && Math.abs(dx) > Math.abs(dy)) {
+        if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy)) {
           stepTab(dx < 0 ? 1 : -1);
         }
       });
 
-      // 2. Full-screen direct swipe inside same-origin Info Wall iframe
+      // 2. Full-screen direct swipe inside same-origin Info Wall iframe (attach immediately + on load)
       const wallFrame = document.getElementById('frame-wall');
-      wallFrame.addEventListener('load', () => {
+      let wallBoundDoc = null;
+      function attachWallSwipe() {
         try {
-          bindHorizontalSwipe(wallFrame.contentWindow.document, 72);
+          const doc = wallFrame.contentWindow && wallFrame.contentWindow.document;
+          if (doc && doc !== wallBoundDoc) {
+            wallBoundDoc = doc;
+            bindHorizontalSwipe(doc, 60);
+          }
         } catch (_) {}
+      }
+      wallFrame.addEventListener('load', attachWallSwipe);
+      attachWallSwipe();
+      setTimeout(attachWallSwipe, 800);
+
+      // Fullscreen toggle (top-right)
+      document.getElementById('btnFullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
       });
 
       // 3. Full-screen direct swipe on Focus panel
