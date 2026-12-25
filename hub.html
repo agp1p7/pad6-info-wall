@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0f12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./hub.webmanifest" />
+  <link rel="icon" href="./icon-192.png" />
+  <title>Pad 6 桌搭中控</title>
+  <style>
+    :root {
+      --bg: #0d0f12;
+      --surface: #14171d;
+      --surface-2: #1c2029;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef1f6;
+      --muted: #8b93a3;
+      --accent: #f0b0b8;
+      --amber: #e5a95c;
+      --dock-h: 52px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      user-select: none;
+    }
+
+    .app-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .panel {
+      position: absolute;
+      inset: 0;
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+    }
+
+    .panel.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: var(--bg);
+    }
+
+    /* Bottom Dock */
+    .dock-bar {
+      height: var(--dock-h);
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(15, 18, 24, 0.96);
+      border-top: 1px solid var(--border);
+      z-index: 50;
+      flex-shrink: 0;
+    }
+
+    .dock-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .dock-tabs::-webkit-scrollbar { display: none; }
+
+    .dock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .dock-btn:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+    }
+
+    .dock-btn.active {
+      background: rgba(240, 176, 184, 0.14);
+      border-color: rgba(240, 176, 184, 0.38);
+      color: #fff;
+    }
+
+    .dock-btn .ico {
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .dock-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .dock-clock {
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 0 6px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* Whiteboard Panel */
+    .wb-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #101318;
+      overflow: hidden;
+    }
+
+    .wb-wrap.grid-dots {
+      background-image: radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .wb-wrap.grid-lines {
+      background-image:
+        linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 100% 34px;
+    }
+
+    #wbCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .wb-toolbar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(20, 23, 29, 0.92);
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+      max-width: calc(100% - 24px);
+      overflow-x: auto;
+    }
+
+    .wb-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .swatch.active {
+      border-color: #fff;
+      transform: scale(1.12);
+    }
+
+    .wb-chip {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .wb-chip.active {
+      background: rgba(240, 176, 184, 0.2);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .wb-chip.danger:hover {
+      border-color: #ef6c6c;
+      color: #ff9c9c;
+    }
+
+    /* Focus / Pomodoro Panel */
+    .focus-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 20px;
+      padding: 24px;
+      align-items: center;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .pomo-display {
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(64px, 11vw, 116px);
+      font-weight: 700;
+      letter-spacing: -2px;
+      text-align: center;
+      margin: 12px 0 18px;
+      color: #fff;
+    }
+
+    .pomo-presets, .pomo-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      height: 40px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #14171d;
+    }
+    .pill-btn.active {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .noise-list {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-top: 12px;
+    }
+
+    .noise-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .noise-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .noise-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 6px;
+    }
+
+    /* Macro Deck Launcher Panel */
+    .deck-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .deck-card {
+      width: 100%;
+      max-width: 620px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 24px;
+      padding: 32px;
+      text-align: center;
+    }
+
+    .deck-card h2 {
+      margin: 0 0 10px;
+      font-size: 24px;
+    }
+
+    .deck-card p {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+
+    .deck-big-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 54px;
+      padding: 0 28px;
+      border-radius: 16px;
+      border: 0;
+      background: linear-gradient(135deg, #f0b0b8, #e5a95c);
+      color: #14171d;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .deck-meta {
+      margin-top: 20px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      text-align: left;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+    .deck-meta code {
+      color: var(--text);
+      background: rgba(255,255,255,0.08);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    /* Settings Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 22px;
+    }
+    .modal-box h3 { margin: 0 0 14px; font-size: 18px; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <main class="stage">
+      <!-- 1. Info Wall -->
+      <section class="panel active" id="panel-wall">
+        <iframe id="frame-wall" src="./index.html" allow="clipboard-read; clipboard-write; wake-lock"></iframe>
+      </section>
+
+      <!-- 2. Coffee Corner -->
+      <section class="panel" id="panel-coffee">
+        <iframe id="frame-coffee" data-src="" allow="clipboard-read; clipboard-write; wake-lock"></iframe>
+      </section>
+
+      <!-- 3. Native 144Hz Stylus Whiteboard -->
+      <section class="panel" id="panel-board">
+        <div class="wb-wrap grid-dots" id="wbWrap">
+          <div class="wb-toolbar">
+            <button class="swatch active" data-color="#eef1f6" style="background:#eef1f6" title="白"></button>
+            <button class="swatch" data-color="#f0b0b8" style="background:#f0b0b8" title="粉"></button>
+            <button class="swatch" data-color="#e5a95c" style="background:#e5a95c" title="琥珀"></button>
+            <button class="swatch" data-color="#7cc4fa" style="background:#7cc4fa" title="藍"></button>
+            <button class="swatch" data-color="#7ee0b5" style="background:#7ee0b5" title="綠"></button>
+            <button class="swatch" data-color="#f27d7d" style="background:#f27d7d" title="紅"></button>
+            <span class="wb-sep"></span>
+            <button class="wb-chip active" data-size="2.5">細</button>
+            <button class="wb-chip" data-size="5">中</button>
+            <button class="wb-chip" data-size="10">粗</button>
+            <button class="wb-chip" id="wbEraser">橡皮擦</button>
+            <span class="wb-sep"></span>
+            <button class="wb-chip" id="wbPenOnly" title="開啟後手掌靠在螢幕上不會誤畫">僅限觸控筆</button>
+            <button class="wb-chip" id="wbGrid">點陣</button>
+            <button class="wb-chip" id="wbUndo">復原</button>
+            <button class="wb-chip" id="wbSave">存圖</button>
+            <button class="wb-chip danger" id="wbClear">清空</button>
+          </div>
+          <canvas id="wbCanvas"></canvas>
+        </div>
+      </section>
+
+      <!-- 4. Focus Pomodoro + Offline White Noise -->
+      <section class="panel" id="panel-focus">
+        <div class="focus-grid">
+          <div class="card">
+            <div style="text-align:center;color:var(--muted);font-size:13px;letter-spacing:1.5px;text-transform:uppercase;">Focus Timer</div>
+            <div class="pomo-display" id="pomoTime">25:00</div>
+            <div class="pomo-presets" style="margin-bottom:16px;">
+              <button class="pill-btn active" data-min="25">專注 25 分</button>
+              <button class="pill-btn" data-min="45">深度 45 分</button>
+              <button class="pill-btn" data-min="5">短休 5 分</button>
+              <button class="pill-btn" data-min="15">長休 15 分</button>
+            </div>
+            <div class="pomo-actions">
+              <button class="pill-btn primary" id="pomoToggle">開始專注</button>
+              <button class="pill-btn" id="pomoReset">重設</button>
+            </div>
+          </div>
+          <div class="card">
+            <div style="color:var(--muted);font-size:13px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px;">Offline Ambience · 四喇叭白噪音</div>
+            <div style="font-size:13px;color:var(--muted);margin-bottom:14px;">純本機即時合成，不吃網路流量，拉動音量立即播放。</div>
+            <div class="noise-list">
+              <div class="noise-row">
+                <div class="noise-head"><span>🌧️ 細雨聲（Pink Noise）</span><span id="val-rain">0%</span></div>
+                <input type="range" id="vol-rain" min="0" max="100" value="0" />
+              </div>
+              <div class="noise-row">
+                <div class="noise-head"><span>🌊 溫暖低頻（Brown Noise）</span><span id="val-brown">0%</span></div>
+                <input type="range" id="vol-brown" min="0" max="100" value="0" />
+              </div>
+              <div class="noise-row">
+                <div class="noise-head"><span>🌬️ 輕柔白噪音（Soft White）</span><span id="val-white">0%</span></div>
+                <input type="range" id="vol-white" min="0" max="100" value="0" />
+              </div>
+            </div>
+            <div style="margin-top:22px;display:flex;gap:10px;">
+              <button class="pill-btn" id="noisePresetRain">雨天咖啡館</button>
+              <button class="pill-btn" id="noiseMute">全部靜音</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Macro Deck Launcher -->
+      <section class="panel" id="panel-deck">
+        <div class="deck-wrap">
+          <div class="deck-card">
+            <div style="font-size:40px;margin-bottom:10px;">🎛️</div>
+            <h2>Macro Deck 電腦快捷控制台</h2>
+            <p>
+              因為中控網頁走 HTTPS 安全連線，瀏覽器會禁止直接內嵌區網 HTTP 網頁；點下方按鈕會用獨立分頁直接開啟 Macro Deck 面板，控制電腦音量、靜音、切歌與巨集。
+            </p>
+            <a class="deck-big-btn" id="deckLaunchBtn" href="http://192.168.0.115:8193" target="_blank" rel="noopener">
+              開啟 Macro Deck 快捷控台 ↗
+            </a>
+            <div class="deck-meta">
+              <div>• 網頁網址：<code id="deckUrlText">http://192.168.0.115:8193</code></div>
+              <div>• 首次連線設定：Host 填 <code id="deckHostText">192.168.0.115</code>、Port 填 <code>8194</code></div>
+              <div>• 想切到 Windows 第 3 螢幕：直接在平板底部小白條左右滑進 <code>Artemis</code></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Switcher Dock -->
+    <nav class="dock-bar" aria-label="桌搭模式切換">
+      <div class="dock-tabs">
+        <button class="dock-btn active" data-tab="wall"><span class="ico">🏠</span>資訊牆</button>
+        <button class="dock-btn" data-tab="coffee"><span class="ico">☕</span>咖啡角</button>
+        <button class="dock-btn" data-tab="board"><span class="ico">✏️</span>手寫白板</button>
+        <button class="dock-btn" data-tab="focus"><span class="ico">🍅</span>專注鐘</button>
+        <button class="dock-btn" data-tab="deck"><span class="ico">🎛️</span>快捷控台</button>
+      </div>
+      <div class="dock-right">
+        <span class="dock-clock" id="dockClock">--:--</span>
+        <button class="icon-btn" id="btnFullscreen" title="全螢幕">⛶</button>
+        <button class="icon-btn" id="btnSettings" title="設定">⚙</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-box">
+      <h3>桌搭中控設定</h3>
+      <div class="field">
+        <label for="cfgCoffeeUrl">一隅・咖啡角網址（可換成你的 Vercel 網址）</label>
+        <input id="cfgCoffeeUrl" type="url" placeholder="https://agp1p7.github.io/coffee-corner/" />
+      </div>
+      <div class="field">
+        <label for="cfgDeckHost">Macro Deck 電腦區網 IP</label>
+        <input id="cfgDeckHost" type="text" placeholder="192.168.0.115" />
+      </div>
+      <div class="field">
+        <label for="cfgDeckPort">Macro Deck 網頁埠（預設 8193）</label>
+        <input id="cfgDeckPort" type="number" placeholder="8193" />
+      </div>
+      <div class="modal-actions">
+        <button class="pill-btn" id="cfgCancel">取消</button>
+        <button class="pill-btn primary" id="cfgSave">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_CFG = 'pad6_hub_config_v1';
+      const STORAGE_WB = 'pad6_hub_wb_v1';
+
+      const defaultCfg = {
+        coffeeUrl: 'https://agp1p7.github.io/coffee-corner/',
+        deckHost: '192.168.0.115',
+        deckPort: '8193'
+      };
+
+      function loadCfg() {
+        try {
+          return Object.assign({}, defaultCfg, JSON.parse(localStorage.getItem(STORAGE_CFG) || '{}'));
+        } catch (_) {
+          return Object.assign({}, defaultCfg);
+        }
+      }
+
+      let cfg = loadCfg();
+
+      function applyCfg() {
+        const deckUrl = `http://${cfg.deckHost}:${cfg.deckPort}`;
+        document.getElementById('deckLaunchBtn').href = deckUrl;
+        document.getElementById('deckUrlText').textContent = deckUrl;
+        document.getElementById('deckHostText').textContent = cfg.deckHost;
+        const coffeeFrame = document.getElementById('frame-coffee');
+        if (coffeeFrame.dataset.loaded === '1' && coffeeFrame.src !== cfg.coffeeUrl) {
+          coffeeFrame.src = cfg.coffeeUrl;
+        }
+        coffeeFrame.dataset.src = cfg.coffeeUrl;
+      }
+
+      applyCfg();
+
+      // Wake Lock
+      async function keepAwake() {
+        try {
+          if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+        } catch (_) {}
+      }
+      keepAwake();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') keepAwake();
+      });
+
+      // Dock Clock
+      function updateDockClock() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        document.getElementById('dockClock').textContent = `${hh}:${mm}`;
+      }
+      updateDockClock();
+      setInterval(updateDockClock, 15000);
+
+      // Tab Switching
+      const dockBtns = document.querySelectorAll('.dock-btn[data-tab]');
+      const panels = document.querySelectorAll('.panel');
+
+      function switchTab(tabId) {
+        dockBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+        panels.forEach(p => p.classList.toggle('active', p.id === `panel-${tabId}`));
+        if (tabId === 'coffee') {
+          const cf = document.getElementById('frame-coffee');
+          if (cf.dataset.loaded !== '1') {
+            cf.src = cfg.coffeeUrl;
+            cf.dataset.loaded = '1';
+          }
+        }
+        if (tabId === 'board') {
+          resizeCanvas();
+        }
+      }
+
+      dockBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Fullscreen
+      document.getElementById('btnFullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+
+      // Settings Modal
+      const modal = document.getElementById('settingsModal');
+      document.getElementById('btnSettings').addEventListener('click', () => {
+        document.getElementById('cfgCoffeeUrl').value = cfg.coffeeUrl;
+        document.getElementById('cfgDeckHost').value = cfg.deckHost;
+        document.getElementById('cfgDeckPort').value = cfg.deckPort;
+        modal.classList.add('open');
+      });
+      document.getElementById('cfgCancel').addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
+      document.getElementById('cfgSave').addEventListener('click', () => {
+        cfg.coffeeUrl = document.getElementById('cfgCoffeeUrl').value.trim() || defaultCfg.coffeeUrl;
+        cfg.deckHost = document.getElementById('cfgDeckHost').value.trim() || defaultCfg.deckHost;
+        cfg.deckPort = document.getElementById('cfgDeckPort').value.trim() || defaultCfg.deckPort;
+        localStorage.setItem(STORAGE_CFG, JSON.stringify(cfg));
+        applyCfg();
+        modal.classList.remove('open');
+      });
+
+      // ========================
+      // 144Hz Stylus Whiteboard
+      // ========================
+      const canvas = document.getElementById('wbCanvas');
+      const ctx = canvas.getContext('2d', { desynchronized: true });
+      const wbWrap = document.getElementById('wbWrap');
+
+      let strokes = [];
+      try {
+        strokes = JSON.parse(localStorage.getItem(STORAGE_WB) || '[]');
+      } catch (_) { strokes = []; }
+
+      let currentStroke = null;
+      let brushColor = '#eef1f6';
+      let brushSize = 2.5;
+      let isEraser = false;
+      let penOnly = false;
+      let gridMode = 0; // 0 dots, 1 lines, 2 blank
+
+      function resizeCanvas() {
+        const rect = wbWrap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redrawAll();
+      }
+
+      function drawStroke(s) {
+        if (!s || s.pts.length === 0) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.globalCompositeOperation = s.eraser ? 'destination-out' : 'source-over';
+        ctx.strokeStyle = s.color;
+        if (s.pts.length === 1) {
+          ctx.beginPath();
+          ctx.fillStyle = s.color;
+          ctx.arc(s.pts[0][0], s.pts[0][1], s.size / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+        for (let i = 1; i < s.pts.length; i++) {
+          const p0 = s.pts[i - 1];
+          const p1 = s.pts[i];
+          const pr = p1[2] || 0.5;
+          ctx.lineWidth = s.eraser ? s.size * 5 : Math.max(1, s.size * (0.55 + pr * 0.95));
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.lineTo(p1[0], p1[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function redrawAll() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const s of strokes) drawStroke(s);
+      }
+
+      function persistStrokes() {
+        try {
+          if (strokes.length > 400) strokes = strokes.slice(-400);
+          localStorage.setItem(STORAGE_WB, JSON.stringify(strokes));
+        } catch (_) {}
+      }
+
+      function getPt(e) {
+        const rect = canvas.getBoundingClientRect();
+        const p = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
+        return [
+          Math.round((e.clientX - rect.left) * 10) / 10,
+          Math.round((e.clientY - rect.top) * 10) / 10,
+          Math.round(p * 100) / 100
+        ];
+      }
+
+      canvas.addEventListener('pointerdown', e => {
+        if (penOnly && e.pointerType !== 'pen') return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        currentStroke = {
+          color: brushColor,
+          size: brushSize,
+          eraser: isEraser,
+          pts: [getPt(e)]
+        };
+        strokes.push(currentStroke);
+        drawStroke(currentStroke);
+      });
+
+      canvas.addEventListener('pointermove', e => {
+        if (!currentStroke) return;
+        e.preventDefault();
+        const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        for (const ev of events) {
+          const pt = getPt(ev);
+          const prev = currentStroke.pts[currentStroke.pts.length - 1];
+          currentStroke.pts.push(pt);
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.globalCompositeOperation = currentStroke.eraser ? 'destination-out' : 'source-over';
+          ctx.strokeStyle = currentStroke.color;
+          ctx.lineWidth = currentStroke.eraser
+            ? currentStroke.size * 5
+            : Math.max(1, currentStroke.size * (0.55 + (pt[2] || 0.5) * 0.95));
+          ctx.beginPath();
+          ctx.moveTo(prev[0], prev[1]);
+          ctx.lineTo(pt[0], pt[1]);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      function endStroke() {
+        if (!currentStroke) return;
+        currentStroke = null;
+        persistStrokes();
+      }
+      canvas.addEventListener('pointerup', endStroke);
+      canvas.addEventListener('pointercancel', endStroke);
+
+      document.querySelectorAll('.swatch').forEach(sw => {
+        sw.addEventListener('click', () => {
+          document.querySelectorAll('.swatch').forEach(x => x.classList.remove('active'));
+          sw.classList.add('active');
+          brushColor = sw.dataset.color;
+          isEraser = false;
+          document.getElementById('wbEraser').classList.remove('active');
+        });
+      });
+
+      document.querySelectorAll('.wb-chip[data-size]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.wb-chip[data-size]').forEach(x => x.classList.remove('active'));
+          btn.classList.add('active');
+          brushSize = parseFloat(btn.dataset.size);
+        });
+      });
+
+      document.getElementById('wbEraser').addEventListener('click', function () {
+        isEraser = !isEraser;
+        this.classList.toggle('active', isEraser);
+      });
+
+      document.getElementById('wbPenOnly').addEventListener('click', function () {
+        penOnly = !penOnly;
+        this.classList.toggle('active', penOnly);
+      });
+
+      document.getElementById('wbGrid').addEventListener('click', function () {
+        gridMode = (gridMode + 1) % 3;
+        wbWrap.classList.remove('grid-dots', 'grid-lines');
+        if (gridMode === 0) { wbWrap.classList.add('grid-dots'); this.textContent = '點陣'; }
+        else if (gridMode === 1) { wbWrap.classList.add('grid-lines'); this.textContent = '橫線'; }
+        else { this.textContent = '純色'; }
+      });
+
+      document.getElementById('wbUndo').addEventListener('click', () => {
+        strokes.pop();
+        redrawAll();
+        persistStrokes();
+      });
+
+      document.getElementById('wbClear').addEventListener('click', () => {
+        if (!strokes.length) return;
+        strokes = [];
+        redrawAll();
+        persistStrokes();
+      });
+
+      document.getElementById('wbSave').addEventListener('click', () => {
+        const tmp = document.createElement('canvas');
+        tmp.width = canvas.width;
+        tmp.height = canvas.height;
+        const tctx = tmp.getContext('2d');
+        tctx.fillStyle = '#101318';
+        tctx.fillRect(0, 0, tmp.width, tmp.height);
+        tctx.drawImage(canvas, 0, 0);
+        const a = document.createElement('a');
+        a.download = `pad6-note-${Date.now()}.png`;
+        a.href = tmp.toDataURL('image/png');
+        a.click();
+      });
+
+      window.addEventListener('resize', () => {
+        if (document.getElementById('panel-board').classList.contains('active')) resizeCanvas();
+      });
+
+      // ========================
+      // Pomodoro + Offline White Noise
+      // ========================
+      let pomoTotal = 25 * 60;
+      let pomoLeft = pomoTotal;
+      let pomoTimer = null;
+
+      function renderPomo() {
+        const m = String(Math.floor(pomoLeft / 60)).padStart(2, '0');
+        const s = String(pomoLeft % 60).padStart(2, '0');
+        document.getElementById('pomoTime').textContent = `${m}:${s}`;
+      }
+
+      function playChime() {
+        try {
+          const ac = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(528, ac.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(792, ac.currentTime + 0.35);
+          g.gain.setValueAtTime(0.25, ac.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 1.1);
+          osc.connect(g).connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + 1.1);
+        } catch (_) {}
+      }
+
+      document.querySelectorAll('.pomo-presets .pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.pomo-presets .pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          clearInterval(pomoTimer);
+          pomoTimer = null;
+          pomoTotal = parseInt(btn.dataset.min, 10) * 60;
+          pomoLeft = pomoTotal;
+          document.getElementById('pomoToggle').textContent = '開始專注';
+          renderPomo();
+        });
+      });
+
+      document.getElementById('pomoToggle').addEventListener('click', function () {
+        if (pomoTimer) {
+          clearInterval(pomoTimer);
+          pomoTimer = null;
+          this.textContent = '繼續';
+        } else {
+          this.textContent = '暫停';
+          pomoTimer = setInterval(() => {
+            if (pomoLeft > 0) {
+              pomoLeft--;
+              renderPomo();
+            } else {
+              clearInterval(pomoTimer);
+              pomoTimer = null;
+              document.getElementById('pomoToggle').textContent = '完成！再開始';
+              playChime();
+            }
+          }, 1000);
+        }
+      });
+
+      document.getElementById('pomoReset').addEventListener('click', () => {
+        clearInterval(pomoTimer);
+        pomoTimer = null;
+        pomoLeft = pomoTotal;
+        document.getElementById('pomoToggle').textContent = '開始專注';
+        renderPomo();
+      });
+
+      // Web Audio Noise Engine
+      let audioCtx = null;
+      const noiseNodes = {};
+
+      function ensureNoise(kind) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (noiseNodes[kind]) return noiseNodes[kind];
+
+        const bufferSize = audioCtx.sampleRate * 3;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        if (kind === 'white') {
+          for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.25;
+        } else if (kind === 'rain') {
+          let b0=0, b1=0, b2=0, b3=0, b4=0, b5=0, b6=0;
+          for (let i = 0; i < bufferSize; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + w * 0.0555179;
+            b1 = 0.99332 * b1 + w * 0.0750759;
+            b2 = 0.96900 * b2 + w * 0.1538520;
+            b3 = 0.86650 * b3 + w * 0.3104856;
+            b4 = 0.55000 * b4 + w * 0.5329522;
+            b5 = -0.7616 * b5 - w * 0.0168980;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.05;
+            b6 = w * 0.115926;
+          }
+        } else {
+          let last = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const w = Math.random() * 2 - 1;
+            data[i] = (last + 0.02 * w) / 1.02;
+            last = data[i];
+            data[i] *= 1.8;
+          }
+        }
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = kind === 'brown' ? 380 : (kind === 'rain' ? 1600 : 2800);
+
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0;
+
+        src.connect(filter).connect(gain).connect(audioCtx.destination);
+        src.start();
+        noiseNodes[kind] = gain;
+        return gain;
+      }
+
+      function setNoiseVol(kind, val) {
+        document.getElementById(`val-${kind}`).textContent = `${val}%`;
+        const v = val / 100;
+        if (v > 0 || noiseNodes[kind]) {
+          const g = ensureNoise(kind);
+          g.gain.setTargetAtTime(v * 0.45, audioCtx.currentTime, 0.05);
+        }
+      }
+
+      ['rain', 'brown', 'white'].forEach(kind => {
+        const el = document.getElementById(`vol-${kind}`);
+        el.addEventListener('input', () => setNoiseVol(kind, parseInt(el.value, 10)));
+      });
+
+      document.getElementById('noisePresetRain').addEventListener('click', () => {
+        document.getElementById('vol-rain').value = 55;
+        document.getElementById('vol-brown').value = 30;
+        document.getElementById('vol-white').value = 0;
+        setNoiseVol('rain', 55);
+        setNoiseVol('brown', 30);
+        setNoiseVol('white', 0);
+      });
+
+      document.getElementById('noiseMute').addEventListener('click', () => {
+        ['rain', 'brown', 'white'].forEach(k => {
+          document.getElementById(`vol-${k}`).value = 0;
+          setNoiseVol(k, 0);
+        });
+      });
+
+      // Register SW
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    })();
+  </script>
+</body>
+</html>

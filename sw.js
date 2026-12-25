@@ -1,8 +1,10 @@
-const CACHE_NAME = 'pad6-wall-v9';
+const CACHE_NAME = 'pad6-wall-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './hub.html',
   './manifest.webmanifest',
+  './hub.webmanifest',
   './icon-192.png',
   './icon-512.png'
 ];
