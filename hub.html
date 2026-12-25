@@ -335,71 +335,63 @@
       height: 6px;
     }
 
-    /* Macro Deck Launcher Panel */
-    .deck-wrap {
+    /* Macro Deck Embedded Panel */
+    .deck-embed-wrap {
+      position: relative;
       width: 100%;
       height: 100%;
+      background: var(--bg);
+    }
+
+    .deck-float-bar {
+      position: absolute;
+      top: 10px;
+      right: 12px;
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 24px;
+      gap: 8px;
+      z-index: 15;
     }
 
-    .deck-card {
-      width: 100%;
-      max-width: 620px;
-      background: var(--surface);
+    .deck-mini-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
       border: 1px solid var(--border-strong);
-      border-radius: 24px;
-      padding: 32px;
-      text-align: center;
-    }
-
-    .deck-card h2 {
-      margin: 0 0 10px;
-      font-size: 24px;
-    }
-
-    .deck-card p {
-      margin: 0 0 22px;
-      color: var(--muted);
-      font-size: 14.5px;
-      line-height: 1.65;
-    }
-
-    .deck-big-btn {
+      background: rgba(20, 23, 29, 0.9);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 10px;
-      height: 54px;
-      padding: 0 28px;
-      border-radius: 16px;
-      border: 0;
-      background: linear-gradient(135deg, #f0b0b8, #e5a95c);
-      color: #14171d;
-      font-size: 16px;
-      font-weight: 700;
+      gap: 5px;
       cursor: pointer;
-      text-decoration: none;
+      backdrop-filter: blur(8px);
     }
 
-    .deck-meta {
-      margin-top: 20px;
-      padding: 14px 16px;
+    .deck-help-toast {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(560px, calc(100% - 24px));
+      padding: 12px 16px;
       border-radius: 14px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      text-align: left;
-      font-size: 13px;
+      background: rgba(20, 23, 29, 0.95);
+      border: 1px solid var(--border-strong);
+      font-size: 12.5px;
       color: var(--muted);
-      line-height: 1.7;
+      line-height: 1.6;
+      z-index: 15;
+      display: none;
     }
-    .deck-meta code {
+    .deck-help-toast.open { display: block; }
+    .deck-help-toast code {
       color: var(--text);
       background: rgba(255,255,255,0.08);
-      padding: 2px 6px;
-      border-radius: 6px;
+      padding: 1px 5px;
+      border-radius: 5px;
     }
 
     /* Settings Modal */
@@ -530,23 +522,19 @@
         </div>
       </section>
 
-      <!-- 5. Macro Deck Launcher -->
+      <!-- 5. Macro Deck Embedded -->
       <section class="panel" id="panel-deck">
-        <div class="deck-wrap">
-          <div class="deck-card">
-            <div style="font-size:40px;margin-bottom:10px;">🎛️</div>
-            <h2>Macro Deck 電腦快捷控制台</h2>
-            <p>
-              因為中控網頁走 HTTPS 安全連線，瀏覽器會禁止直接內嵌區網 HTTP 網頁；點下方按鈕會用獨立分頁直接開啟 Macro Deck 面板，控制電腦音量、靜音、切歌與巨集。
-            </p>
-            <a class="deck-big-btn" id="deckLaunchBtn" href="http://192.168.0.115:8193" target="_blank" rel="noopener">
-              開啟 Macro Deck 快捷控台 ↗
-            </a>
-            <div class="deck-meta">
-              <div>• 網頁網址：<code id="deckUrlText">http://192.168.0.115:8193</code></div>
-              <div>• 首次連線設定：Host 填 <code id="deckHostText">192.168.0.115</code>、Port 填 <code>8194</code></div>
-              <div>• 想切到 Windows 第 3 螢幕：直接在平板底部小白條左右滑進 <code>Artemis</code></div>
-            </div>
+        <div class="deck-embed-wrap">
+          <div class="deck-float-bar">
+            <button class="deck-mini-btn" id="deckReloadBtn">↻ 重載</button>
+            <button class="deck-mini-btn" id="deckHelpBtn">？無法顯示</button>
+            <a class="deck-mini-btn" id="deckLaunchBtn" href="http://192.168.0.115:8193" target="_blank" rel="noopener">↗ 新分頁開</a>
+          </div>
+          <iframe id="frame-deck" data-src="http://192.168.0.115:8193"></iframe>
+          <div class="deck-help-toast" id="deckHelpToast">
+            <div><strong style="color:#fff;">若中間顯示空白／已封鎖：</strong></div>
+            <div>1. 點 Chrome 網址列最左邊的設定／鎖頭圖示 → <strong>權限 / 網站設定</strong> → <strong>不安全內容</strong> → 改成 <strong>允許</strong>，再點右上角「↻ 重載」。</div>
+            <div>2. 連進畫面後：Host 填 <code id="deckHostText">192.168.0.115</code>、Port 填 <code>8194</code>（網頁位址 <code id="deckUrlText">http://192.168.0.115:8193</code>）。</div>
           </div>
         </div>
       </section>
@@ -618,6 +606,11 @@
         document.getElementById('deckLaunchBtn').href = deckUrl;
         document.getElementById('deckUrlText').textContent = deckUrl;
         document.getElementById('deckHostText').textContent = cfg.deckHost;
+        const deckFrame = document.getElementById('frame-deck');
+        if (deckFrame.dataset.loaded === '1' && deckFrame.src !== deckUrl) {
+          deckFrame.src = deckUrl;
+        }
+        deckFrame.dataset.src = deckUrl;
         const coffeeFrame = document.getElementById('frame-coffee');
         if (coffeeFrame.dataset.loaded === '1' && coffeeFrame.src !== cfg.coffeeUrl) {
           coffeeFrame.src = cfg.coffeeUrl;
@@ -662,6 +655,13 @@
             cf.dataset.loaded = '1';
           }
         }
+        if (tabId === 'deck') {
+          const df = document.getElementById('frame-deck');
+          if (df.dataset.loaded !== '1') {
+            df.src = `http://${cfg.deckHost}:${cfg.deckPort}`;
+            df.dataset.loaded = '1';
+          }
+        }
         if (tabId === 'board') {
           resizeCanvas();
         }
@@ -669,6 +669,16 @@
 
       dockBtns.forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Deck toolbar buttons
+      document.getElementById('deckReloadBtn').addEventListener('click', () => {
+        const df = document.getElementById('frame-deck');
+        df.src = `http://${cfg.deckHost}:${cfg.deckPort}`;
+        df.dataset.loaded = '1';
+      });
+      document.getElementById('deckHelpBtn').addEventListener('click', () => {
+        document.getElementById('deckHelpToast').classList.toggle('open');
       });
 
       // Fullscreen
