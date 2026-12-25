@@ -74,19 +74,70 @@
       background: var(--bg);
     }
 
-    /* Bottom Dock */
+    /* Floating Auto-Hide Dock */
+    .dock-hotspot {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: 140px;
+      height: 20px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 5px;
+      z-index: 60;
+      cursor: pointer;
+    }
+
+    .dock-handle {
+      width: 44px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      transition: background 0.2s ease, width 0.2s ease, opacity 0.2s ease;
+    }
+
+    .dock-hotspot:hover .dock-handle {
+      background: rgba(240, 176, 184, 0.7);
+      width: 64px;
+    }
+
     .dock-bar {
-      height: var(--dock-h);
-      padding: 6px 14px;
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%) translateY(96px);
+      opacity: 0;
+      pointer-events: none;
+      height: 48px;
+      padding: 5px 10px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: rgba(15, 18, 24, 0.96);
-      border-top: 1px solid var(--border);
-      z-index: 50;
-      flex-shrink: 0;
+      gap: 8px;
+      border-radius: 999px;
+      background: rgba(18, 21, 28, 0.9);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(18px);
+      z-index: 70;
+      max-width: calc(100vw - 24px);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
     }
+
+    .dock-bar.open {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .dock-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      display: none;
+    }
+    .dock-scrim.open { display: block; }
 
     .dock-tabs {
       display: flex;
@@ -540,8 +591,12 @@
       </section>
     </main>
 
-    <!-- Bottom Switcher Dock -->
-    <nav class="dock-bar" aria-label="桌搭模式切換">
+    <!-- Floating Auto-Hide Dock -->
+    <div class="dock-scrim" id="dockScrim"></div>
+    <div class="dock-hotspot" id="dockHotspot" title="開啟切換列">
+      <div class="dock-handle"></div>
+    </div>
+    <nav class="dock-bar" id="dockBar" aria-label="桌搭模式切換">
       <div class="dock-tabs">
         <button class="dock-btn active" data-tab="wall"><span class="ico">🏠</span>資訊牆</button>
         <button class="dock-btn" data-tab="coffee"><span class="ico">☕</span>咖啡角</button>
@@ -667,8 +722,45 @@
         }
       }
 
+      // Auto-hide Floating Dock
+      const dockBar = document.getElementById('dockBar');
+      const dockScrim = document.getElementById('dockScrim');
+      const dockHotspot = document.getElementById('dockHotspot');
+      let dockHideTimer = null;
+
+      function openDock() {
+        dockBar.classList.add('open');
+        dockScrim.classList.add('open');
+        clearTimeout(dockHideTimer);
+        dockHideTimer = setTimeout(closeDock, 5500);
+      }
+
+      function closeDock() {
+        dockBar.classList.remove('open');
+        dockScrim.classList.remove('open');
+        clearTimeout(dockHideTimer);
+      }
+
+      dockHotspot.addEventListener('click', openDock);
+      dockScrim.addEventListener('click', closeDock);
+      dockBar.addEventListener('pointerdown', () => {
+        clearTimeout(dockHideTimer);
+        dockHideTimer = setTimeout(closeDock, 5500);
+      });
+
+      // Swipe up from bottom edge to open dock
+      let swipeStartY = null;
+      dockHotspot.addEventListener('pointerdown', e => { swipeStartY = e.clientY; });
+      dockHotspot.addEventListener('pointerup', e => {
+        if (swipeStartY !== null && swipeStartY - e.clientY > 12) openDock();
+        swipeStartY = null;
+      });
+
       dockBtns.forEach(btn => {
-        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        btn.addEventListener('click', () => {
+          switchTab(btn.dataset.tab);
+          closeDock();
+        });
       });
 
       // Deck toolbar buttons
