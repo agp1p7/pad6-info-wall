@@ -2,8 +2,9 @@ name: Sync Market Quotes
 
 on:
   schedule:
-    # 每 15 分鐘自動更新台股、台指期盤後與費半報價
-    - cron: '*/15 * * * *'
+    # 週一至週五全交易時段（台股日盤 + 台指期盤後 + 美股盤中/盤後）及週六 00:00–00:59 UTC（美股週五收盤），跳過週末休市減少無效 commit
+    - cron: '*/15 * * * 1-5'
+    - cron: '*/15 0 * * 6'
   workflow_dispatch:
 
 permissions:

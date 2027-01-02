@@ -24,8 +24,9 @@
 ## 專案檔案說明
 
 - `index.html`：主資訊牆單頁應用（16:10 滿版 `position: fixed; inset: 0`、零捲動、支援 PWA 安裝與 Wake Lock 防休眠）
+- `hub.html` / `hub.webmanifest`：桌搭中控 PWA 入口，整合家庭資訊牆、一隅・咖啡角與快速白板切換
 - `manifest.webmanifest` / `sw.js` / `icon-*.png`：PWA 獨立全螢幕 App 設定與 Network-First Service Worker
-- `cloudflare-worker/`：Cloudflare Worker (`pad6-market`)，與 `StockWidget.apk` 同源（Yahoo 奇摩股市批次 API + 台灣期交所官方 API + Yahoo Chart 備援）
+- `cloudflare-worker/`：Cloudflare Worker (`pad6-market`，實際入口 `cloudflare-worker/market-proxy.js`)，與 `StockWidget.apk` 同源（Yahoo 奇摩股市批次 API + 台灣期交所官方 API + Yahoo Chart 備援）
 - `scripts/fetch-notion-news.mjs` & `.github/workflows/sync-notion-news.yml`：每日自動從 Notion 資料庫同步 `news.json`（使用 GitHub Repository Secret `NOTION_TOKEN`）
 - `scripts/fetch-market.mjs` & `.github/workflows/sync-market.yml`：靜態備援報價 `market.json` 同步排程
 - `一鍵同步.bat`：電腦端修改後雙擊一鍵推送到 GitHub Pages
@@ -50,4 +51,4 @@
 ## 如何從電腦同步更新
 
 - **修改前端畫面**：編輯 `index.html`（順便遞增 `BUILD_ID` 與 `sw.js` 的 `CACHE_NAME`）→ 執行 `一鍵同步.bat`（或 `git push`）→ 等約 30 秒在平板點右上角 **「更新」** 即可自動重載。
-- **修改即時報價 Worker**：編輯 `cloudflare-worker/src/index.ts` → 在 `cloudflare-worker/` 執行 `cf deploy`。
+- **修改即時報價 Worker**：編輯 `cloudflare-worker/market-proxy.js`（由 `cloudflare-worker/cloudflare.config.ts` 指定為正式入口）→ 在 `cloudflare-worker/` 執行 `cf deploy`。
